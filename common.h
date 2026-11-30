@@ -157,5 +157,9 @@ int edit_distance_bounded(const char *a, const char *b, int max);
 int fuzzy_terms(const Index *idx, const char *word, int max_dist,
                 FuzzyMatch *out, int max_out);
 
+#define MIN_PREFIX_LEN 2
+
+int prefix_terms(const Index *idx, const char *prefix, FuzzyMatch *out, int max_out);
+
 #endif
 

@@ -123,6 +123,21 @@ static void test_fuzzy(const Index *index, const char *word)
     printf("\n");
 }
 
+static void test_prefix(const Index *index, const char *prefix)
+{
+    FuzzyMatch matches[MAX_FUZZY_MATCHES];
+    int n = prefix_terms(index, prefix, matches, MAX_FUZZY_MATCHES);
+    if (n < 0) {
+        printf("Prefix \"%s*\": too short\n", prefix);
+        return;
+    }
+    printf("Prefix \"%s*\": %d match(es)", prefix, n);
+    for (int i = 0; i < n && i < 8; i++) {
+        printf(" %s(%d docs)", matches[i].word, matches[i].doc_count);
+    }
+    printf("\n");
+}
+
 // loads one list of files, indexes it, runs the linear scan tests,
 // then saves and reloads the index
 // returns 0 if everything worked
@@ -176,6 +191,10 @@ static int run_collection(const char *list_path)
     test_fuzzy(&idx, "boundry");
     test_fuzzy(&idx, "presure");
     test_fuzzy(&idx, "zzzzzz");
+    test_prefix(&idx, "comput");
+    test_prefix(&idx, "boundar");
+    test_prefix(&idx, "zzz");
+    test_prefix(&idx, "a");
 
     if (!index_check_frequency_sum(&idx)) {
         printf("FAIL: frequencies do not add up to the total terms\n");
