@@ -18,6 +18,11 @@ TEST_SRCS = $(filter-out main.c,$(SRCS)) tests/test_main.c
 test: $(TEST_SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $(TARGET)_test $(TEST_SRCS)
 
+BENCH_SRCS = $(filter-out main.c,$(SRCS)) tools/bench.c
+
+bench: $(BENCH_SRCS) common.h
+	$(CC) $(CFLAGS) -o bench $(BENCH_SRCS) -lm
+
 # builds ./search_asan, so ./search is always the normal build
 sanitize: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 sanitize: $(SRCS) $(HDRS)
@@ -25,9 +30,9 @@ sanitize: $(SRCS) $(HDRS)
 
 clean:
 ifeq ($(OS),Windows_NT)
-	del /Q $(TARGET).exe $(TARGET)_asan.exe $(TARGET)_test.exe split_cranfield.exe 2>nul
+	del /Q $(TARGET).exe $(TARGET)_asan.exe $(TARGET)_test.exe split_cranfield.exe bench.exe 2>nul
 else
-	rm -f $(TARGET) $(TARGET)_asan $(TARGET)_test split_cranfield
+	rm -f $(TARGET) $(TARGET)_asan $(TARGET)_test split_cranfield bench
 endif
 
-.PHONY: all clean sanitize test 
+.PHONY: all clean sanitize test bench 

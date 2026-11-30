@@ -22,3 +22,6 @@ data/cranfield/
 #
 split_cranfield
 split_cranfield.exe
+bench
+bench.exe
+bench_results.csv
