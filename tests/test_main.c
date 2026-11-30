@@ -138,6 +138,53 @@ static void test_prefix(const Index *index, const char *prefix)
     printf("\n");
 }
 
+static void test_phrase(const Index *index, const char *phrase, int *ok)
+{
+    int total_docs = index->num_docs;
+    if (total_docs == 0) {
+        return;
+    }
+
+    int *scores = malloc((size_t)total_docs * sizeof(int));
+    if (scores == NULL) {
+        return;
+    }
+
+    int checked = 0;
+    int matched = phrase_search(index, phrase, scores, &checked);
+    if (matched < 0) {
+        printf("Phrase \"%s\": not a phrase (needs 2 to %d words)\n", phrase, MAX_PHRASE_WORDS);
+        free(scores);
+        return;
+    }
+
+    // brute force: check every document directly, with no index filter
+    char words[MAX_PHRASE_WORDS][MAX_WORD_LEN];
+    const char *p = phrase;
+    int n = 0;
+    while (n < MAX_PHRASE_WORDS && next_token(&p, words[n])) {
+        n++;
+    }
+
+    long occurrences = 0;
+    int mismatches = 0;
+    for (int d = 0; d < total_docs; d++) {
+        int direct = phrase_count_in_file(index->docs[d].path, words, n);
+        if (direct != scores[d]) {
+            mismatches++;
+        }
+        occurrences += scores[d];
+    }
+
+    printf("Phrase \"%s\": %d docs match, %ld occurrences, read %d of %d docs%s\n",
+           phrase, matched, occurrences, checked, total_docs,
+           mismatches ? "  <-- FAIL" : "");
+    if (mismatches) {
+        *ok = 0;
+    }
+    free(scores);
+}
+
 // loads one list of files, indexes it, runs the linear scan tests,
 // then saves and reloads the index
 // returns 0 if everything worked
@@ -195,6 +242,11 @@ static int run_collection(const char *list_path)
     test_prefix(&idx, "boundar");
     test_prefix(&idx, "zzz");
     test_prefix(&idx, "a");
+    test_phrase(&idx, "boundary layer", &ok);
+    test_phrase(&idx, "layer boundary", &ok);
+    test_phrase(&idx, "heat transfer", &ok);
+    test_phrase(&idx, "boundary zzzz", &ok);
+    test_phrase(&idx, "boundary", &ok);
 
     if (!index_check_frequency_sum(&idx)) {
         printf("FAIL: frequencies do not add up to the total terms\n");

@@ -161,5 +161,11 @@ int fuzzy_terms(const Index *idx, const char *word, int max_dist,
 
 int prefix_terms(const Index *idx, const char *prefix, FuzzyMatch *out, int max_out);
 
+/* phrase.c (Sreenandhu Siju Nair) */
+#define MAX_PHRASE_WORDS 8
+
+int phrase_count_in_file(const char *path, char words[][MAX_WORD_LEN], int n);
+int phrase_search(const Index *idx, const char *phrase, int *scores, int *out_checked);
+
 #endif
 
