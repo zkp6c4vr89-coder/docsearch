@@ -49,8 +49,8 @@ static int load_queries(const char *path)
     char *p = xml;
     while (n < MAX_QUERIES && (p = strstr(p, "<num>")) != NULL) {
         p += strlen("<num>");
-        // the <num> values in cran.qry.xml have gaps (they go up to 365),
-        // but the qrels number the queries 1..225 by position, so use that
+        // Cranfield's <num> values have gaps (up to 365); the qrels number
+        // queries 1-225 by position, so use the position, not <num>
         queries[n].num = n + 1;
 
         char *start = strstr(p, "<title>");
@@ -193,6 +193,11 @@ int main(int argc, char *argv[])
     int count = 0;
     Document *docs = load_collection(argv[1], &count);
     if (docs == NULL) {
+        return 1;
+    }
+    if (count == 0) {
+        fprintf(stderr, "Error: no documents loaded from %s\n", argv[1]);
+        free(docs);
         return 1;
     }
 
