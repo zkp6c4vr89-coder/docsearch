@@ -70,7 +70,7 @@ int main(void) {
 
     do {
         printf("\n===== Document Search =====\n");
-        printf("1. Load Collection\n");
+        printf("1. Load Collection \n");
         printf("2. Build Index\n");
         printf("3. Show Statistics\n");
         printf("4. Search\n");
@@ -102,7 +102,7 @@ int main(void) {
                 /* load into temporary variables, so a failed load cannot damage what we have */
                 {
                     int new_count = 0;
-                    Document *new_docs = load_collection(file_name, &new_count);
+                    Document *new_docs = load_input(file_name, &new_count);
                     if (new_docs == NULL || new_count == 0) {
                         free(new_docs);
                         printf("Could not load a collection from %s\n", file_name);

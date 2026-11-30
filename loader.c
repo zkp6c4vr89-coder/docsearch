@@ -1,6 +1,8 @@
-#include "common.h"
-#include <stdio.h>
+#define _POSIX_C_SOURCE 200809L
 #include <string.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include "common.h"
 
 char *read_whole_file(const char *path, long *out_size) {
 
@@ -50,6 +52,19 @@ char *read_whole_file(const char *path, long *out_size) {
         *out_size = (long)bytes_read;
     }
     return buffer;   /* caller must free() this */
+}
+
+
+// fills one Document record, the same way for both loaders
+static void init_doc(Document *d, int id, const char *path)
+{
+    d->id = id;
+    strcpy(d->path, path);
+    d->total_terms = 0;
+    d->unique_terms = 0;
+    d->title = NULL;
+    d->text = NULL;
+    d->text_len = 0;
 }
 
 Document *load_collection(const char *list_path, int *out_count)
@@ -107,14 +122,8 @@ Document *load_collection(const char *list_path, int *out_count)
         fclose(test);
 
 // store in the next free slot & ID == Position
-        docs[count].id = count;
-        strcpy(docs[count].path, line);
-        docs[count].total_terms = 0;
-        docs[count].unique_terms = 0;
-        docs[count].title = NULL;
-        docs[count].text = NULL;
-        docs[count].text_len = 0;
-        count++;
+    init_doc(&docs[count], count, line);
+    count ++;
     }
 
 // close the list and report
@@ -123,4 +132,137 @@ Document *load_collection(const char *list_path, int *out_count)
 
     *out_count = count;
     return docs;   
+}
+
+// a growable list of path strings
+typedef struct {
+    char **items;
+    int count;
+    int cap;
+} PathList;
+
+static int path_list_add(PathList *pl, const char *path)
+{
+    if (pl->count == pl->cap) {
+        int new_cap = (pl->cap == 0) ? 64 : pl->cap * 2;
+        char **bigger = realloc(pl->items, (size_t)new_cap * sizeof(char *));
+        if (bigger == NULL) {
+            return 0;
+        }
+        pl->items = bigger;
+        pl->cap = new_cap;
+    }
+
+    char *copy = malloc(strlen(path) + 1);
+    if (copy == NULL) {
+        return 0;
+    }
+    strcpy(copy, path);
+    pl->items[pl->count] = copy;
+    pl->count++;
+    return 1;
+}
+
+static void path_list_free(PathList *pl)
+{
+    for (int i = 0; i < pl->count; i++) {
+        free(pl->items[i]);
+    }
+    free(pl->items);
+    pl->items = NULL;
+    pl->count = 0;
+    pl->cap = 0;
+}
+
+// adds every file under dir, including subfolders, to pl
+static void collect_files(const char *dir, PathList *pl)
+{
+    DIR *d = opendir(dir);
+    if (d == NULL) {
+        fprintf(stderr, "Warning: cannot open folder '%s'\n", dir);
+        return;
+    }
+
+    struct dirent *entry;
+    while ((entry = readdir(d)) != NULL) {
+        // skip ".", ".." and hidden files like .DS_Store
+        if (entry->d_name[0] == '.') {
+            continue;
+        }
+
+        char path[MAX_PATH_LEN];
+        int len = snprintf(path, sizeof path, "%s/%s", dir, entry->d_name);
+        if (len < 0 || len >= (int)sizeof path) {
+            fprintf(stderr, "Warning: path too long, skipping '%s/%s'\n", dir, entry->d_name);
+            continue;
+        }
+
+        struct stat st;
+        if (stat(path, &st) != 0) {
+            continue;
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            collect_files(path, pl);              // go into the subfolder
+        } else if (S_ISREG(st.st_mode)) {
+            if (!path_list_add(pl, path)) {
+                fprintf(stderr, "Error: out of memory listing '%s'\n", dir);
+                break;
+            }
+        }
+    }
+    closedir(d);
+}
+
+// qsort hands us pointers to the array slots, and each slot holds a char *
+static int compare_paths(const void *a, const void *b)
+{
+    const char *const *pa = a;
+    const char *const *pb = b;
+    return strcmp(*pa, *pb);
+}
+
+Document *load_folder(const char *dir, int *out_count)
+{
+    *out_count = 0;
+
+    PathList pl = { NULL, 0, 0 };
+    collect_files(dir, &pl);
+
+    if (pl.count == 0) {
+        fprintf(stderr, "Error: no files found in folder '%s'\n", dir);
+        path_list_free(&pl);
+        return NULL;
+    }
+
+    // sort so the IDs are the same on every machine
+    qsort(pl.items, (size_t)pl.count, sizeof(char *), compare_paths);
+
+    Document *docs = malloc((size_t)pl.count * sizeof(Document));
+    if (docs == NULL) {
+        fprintf(stderr, "Error: out of memory for %d documents\n", pl.count);
+        path_list_free(&pl);
+        return NULL;
+    }
+
+    for (int i = 0; i < pl.count; i++) {
+        init_doc(&docs[i], i, pl.items[i]);
+    }
+
+    int count = pl.count;
+    path_list_free(&pl);
+
+    printf("Loaded %d documents from folder '%s'\n", count, dir);
+    *out_count = count;
+    return docs;   // caller must free() this
+}
+
+// decides whether path is a folder or a list file, and loads it
+Document *load_input(const char *path, int *out_count)
+{
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+        return load_folder(path, out_count);
+    }
+    return load_collection(path, out_count);
 }
