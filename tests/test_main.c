@@ -102,6 +102,27 @@ static int linear_same(const Document *docs, int count, const char *q1, const ch
     return same;
 }
 
+static void check_distance(const char *a, const char *b, int max, int expected, int *ok)
+{
+    int d = edit_distance_bounded(a, b, max);
+    printf("  dist(\"%s\", \"%s\", max %d) = %d %s\n", a, b, max, d,
+           d == expected ? "" : "  <-- FAIL");
+    if (d != expected) {
+        *ok = 0;
+    }
+}
+
+static void test_fuzzy(const Index *index, const char *word)
+{
+    FuzzyMatch matches[MAX_FUZZY_MATCHES];
+    int n = fuzzy_terms(index, word, MAX_FUZZY_DIST, matches, MAX_FUZZY_MATCHES);
+    printf("Fuzzy \"%s\": %d match(es)", word, n);
+    for (int i = 0; i < n && i < 8; i++) {
+        printf(" %s(%d)", matches[i].word, matches[i].dist);
+    }
+    printf("\n");
+}
+
 // loads one list of files, indexes it, runs the linear scan tests,
 // then saves and reloads the index
 // returns 0 if everything worked
@@ -152,6 +173,10 @@ static int run_collection(const char *list_path)
         ok = 0;
     }
 
+    test_fuzzy(&idx, "boundry");
+    test_fuzzy(&idx, "presure");
+    test_fuzzy(&idx, "zzzzzz");
+
     if (!index_check_frequency_sum(&idx)) {
         printf("FAIL: frequencies do not add up to the total terms\n");
         ok = 0;
@@ -184,6 +209,9 @@ int main(int argc, char *argv[])
 {
     int failed = 0;
 
+
+
+
 // usage: ./search_test              tokenizer tests, then the default lists below
 //        ./search_test <list> ...   tokenizer tests, then each list of file paths given
     printf("== tokenizer ==\n");
@@ -206,6 +234,20 @@ int main(int argc, char *argv[])
         failed += run_collection(argv[i]);
     }
 
+
+    printf("\n== edit distance ==\n");
+    int dist_ok = 1;
+    check_distance("serch", "search", 2, 1, &dist_ok);   // insert
+    check_distance("energi", "energy", 2, 1, &dist_ok);  // replace
+    check_distance("cat", "cart", 2, 1, &dist_ok);
+    check_distance("same", "same", 2, 0, &dist_ok);
+    check_distance("ab", "ba", 2, 2, &dist_ok);          // a swap counts as 2
+    check_distance("kitten", "sitting", 2, 3, &dist_ok); // real answer 3, so "too far"
+    check_distance("cat", "catastrophe", 2, 3, &dist_ok);// rejected by length
+    check_distance("", "ab", 2, 2, &dist_ok);
+    if (!dist_ok) {
+        failed++;
+    }
 // no lists given: use the default ones that exist on this machine
     if (argc == 1) {
         const char *defaults[] = { "files_sample.txt", "files_cran.txt" };

@@ -24,6 +24,10 @@ typedef struct {
 /*loader.c (Sreenandhu Siju Nair)*/
 char *read_whole_file(const char *path, long *out_size);
 Document *load_collection(const char *list_path, int *out_count);
+Document *load_folder(const char *dir, int *out_count);
+Document *load_input(const char *path, int *out_count);
+
+/*tokenizer.c*/
 int next_token(const char **pos, char *word);
 
 
@@ -69,6 +73,19 @@ void index_free(Index *idx);
 int index_check_frequency_sum(const Index *idx);
 int index_save(const Index *idx, const char *filename);
 int index_load(Index *idx, const char *filename);
+
+int index_load(Index *idx, const char *filename);
+
+/* indexer.c (Sreenandhu Siju Nair)
+   Indexing loop: reads every document from load_collection(), splits it
+   into words with next_token() and adds each word to the index.
+   idx must already be set up with index_init().
+   Fills in total_terms and unique_terms of docs[i] as well, so that
+   docs[i] and idx->docs[i] describe the same document (id == position).
+   Returns the number of documents indexed, or -1 if memory ran out. */
+int build_index(Index *idx, Document *docs, int count);
+
+/* util.c - small helpers shared by every module */
 
 /* util.c - small helpers shared by every module */
 
@@ -130,4 +147,18 @@ double precision_at_k(const int *results, int n_results, int k, const int *relev
 double recall_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant); //guard against n_relevant = 0 which would divide by 0
 double reciprocal_rank(const int *results, int n_results, const int *relevant, int n_relevant);
 
+/* fuzzy.c (Sreenandhu Siju Nair) */
+#define MAX_FUZZY_DIST 2
+#define MAX_FUZZY_MATCHES 32
+
+typedef struct {
+    char word[MAX_WORD_LEN];
+    int  dist;
+} FuzzyMatch;
+
+int edit_distance_bounded(const char *a, const char *b, int max);
+int fuzzy_terms(const Index *idx, const char *word, int max_dist,
+                FuzzyMatch *out, int max_out);
+
 #endif
+
