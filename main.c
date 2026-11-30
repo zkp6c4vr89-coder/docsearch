@@ -70,7 +70,7 @@ int main(void) {
 
     do {
         printf("\n===== Document Search =====\n");
-        printf("1. Load Collection \n");
+        printf("1. Load Collection\n");
         printf("2. Build Index\n");
         printf("3. Show Statistics\n");
         printf("4. Search\n");
@@ -94,7 +94,7 @@ int main(void) {
 
         switch (choice) {
             case 1:
-                if (!ask_file_name("List file (one document path per line): ", file_name, sizeof(file_name))) {
+                if (!ask_file_name("List file or folder: ", file_name, sizeof(file_name))) {
                     printf("No file name entered.\n");
                     break;
                 }

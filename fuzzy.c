@@ -60,15 +60,18 @@ int edit_distance_bounded(const char *a, const char *b, int max)
 }
 
 
-// sorts matches by distance first, then alphabetically
+// sorts matches by distance, then by how common the word is, then alphabetically
 static int compare_matches(const void *a, const void *b)
 {
     const FuzzyMatch *ma = a;
     const FuzzyMatch *mb = b;
     if (ma->dist != mb->dist) {
-        return ma->dist - mb->dist;
+        return ma->dist - mb->dist;           // closer first
     }
-    return strcmp(ma->word, mb->word);
+    if (ma->doc_count != mb->doc_count) {
+        return mb->doc_count - ma->doc_count; // more common first (b - a = descending)
+    }
+    return strcmp(ma->word, mb->word);        // then alphabetical, so the order is always the same
 }
 
 // finds every word in the index within max_dist edits of word.
@@ -84,6 +87,7 @@ int fuzzy_terms(const Index *idx, const char *word, int max_dist,
             if (d <= max_dist && n < max_out) {
                 strcpy(out[n].word, t->text);
                 out[n].dist = d;
+                out[n].doc_count = t->doc_count;
                 n++;
             }
         }

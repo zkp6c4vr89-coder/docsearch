@@ -118,7 +118,7 @@ static void test_fuzzy(const Index *index, const char *word)
     int n = fuzzy_terms(index, word, MAX_FUZZY_DIST, matches, MAX_FUZZY_MATCHES);
     printf("Fuzzy \"%s\": %d match(es)", word, n);
     for (int i = 0; i < n && i < 8; i++) {
-        printf(" %s(%d)", matches[i].word, matches[i].dist);
+        printf(" %s(%d, %d docs)", matches[i].word, matches[i].dist, matches[i].doc_count);
     }
     printf("\n");
 }

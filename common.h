@@ -74,8 +74,6 @@ int index_check_frequency_sum(const Index *idx);
 int index_save(const Index *idx, const char *filename);
 int index_load(Index *idx, const char *filename);
 
-int index_load(Index *idx, const char *filename);
-
 /* indexer.c (Sreenandhu Siju Nair)
    Indexing loop: reads every document from load_collection(), splits it
    into words with next_token() and adds each word to the index.
@@ -84,8 +82,6 @@ int index_load(Index *idx, const char *filename);
    docs[i] and idx->docs[i] describe the same document (id == position).
    Returns the number of documents indexed, or -1 if memory ran out. */
 int build_index(Index *idx, Document *docs, int count);
-
-/* util.c - small helpers shared by every module */
 
 /* util.c - small helpers shared by every module */
 
@@ -154,6 +150,7 @@ double reciprocal_rank(const int *results, int n_results, const int *relevant, i
 typedef struct {
     char word[MAX_WORD_LEN];
     int  dist;
+    int  doc_count;   /* how many documents contain the word */
 } FuzzyMatch;
 
 int edit_distance_bounded(const char *a, const char *b, int max);
