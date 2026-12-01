@@ -94,7 +94,7 @@ int main(void) {
 
         switch (choice) {
             case 1:
-                if (!ask_file_name("List file (one document path per line): ", file_name, sizeof(file_name))) {
+                if (!ask_file_name("List file or folder: ", file_name, sizeof(file_name))) {
                     printf("No file name entered.\n");
                     break;
                 }
@@ -102,7 +102,7 @@ int main(void) {
                 /* load into temporary variables, so a failed load cannot damage what we have */
                 {
                     int new_count = 0;
-                    Document *new_docs = load_collection(file_name, &new_count);
+                    Document *new_docs = load_input(file_name, &new_count);
                     if (new_docs == NULL || new_count == 0) {
                         free(new_docs);
                         printf("Could not load a collection from %s\n", file_name);
