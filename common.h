@@ -124,4 +124,10 @@ double precision_at_k(const int *results, int n_results, int k, const int *relev
 double recall_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant); //guard against n_relevant = 0 which would divide by 0
 double reciprocal_rank(const int *results, int n_results, const int *relevant, int n_relevant);
 
+// evaluate header (Zoyal Ahmed Khan)
+#define MAX_K 100   // largest K supported
+
+int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
+int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, const char *out_file); // Runs every query in queries_file to compare to qrels, prints and saves the averages.
+
 #endif
