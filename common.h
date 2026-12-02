@@ -24,6 +24,10 @@ typedef struct {
 /*loader.c (Sreenandhu Siju Nair)*/
 char *read_whole_file(const char *path, long *out_size);
 Document *load_collection(const char *list_path, int *out_count);
+Document *load_folder(const char *dir, int *out_count);
+Document *load_input(const char *path, int *out_count);
+
+/*tokenizer.c*/
 int next_token(const char **pos, char *word);
 
 
@@ -70,6 +74,15 @@ int index_check_frequency_sum(const Index *idx);
 int index_save(const Index *idx, const char *filename);
 int index_load(Index *idx, const char *filename);
 
+/* indexer.c (Sreenandhu Siju Nair)
+   Indexing loop: reads every document from load_collection(), splits it
+   into words with next_token() and adds each word to the index.
+   idx must already be set up with index_init().
+   Fills in total_terms and unique_terms of docs[i] as well, so that
+   docs[i] and idx->docs[i] describe the same document (id == position).
+   Returns the number of documents indexed, or -1 if memory ran out. */
+int build_index(Index *idx, Document *docs, int count);
+
 /* util.c - small helpers shared by every module */
 
 /* memory: these never return NULL, they print an error and exit instead */
@@ -108,6 +121,12 @@ char *read_file(const char *path, size_t *out_len);   /* whole file, caller must
 int   read_line(FILE *fp, char *buf, size_t size);    /* one line without the line ending, 0 at end of file */
 
 
+
+// Most distinct words we keep from one query
+#define MAX_QUERY_WORDS 32
+// linear.c 
+int linear_scan(const Document *docs, int count, const char *query, int *scores); 
+
 // metrics header (Zoyal Ahmed Khan)
 #define MIN_RELEVANCE 1
 
@@ -129,5 +148,29 @@ double reciprocal_rank(const int *results, int n_results, const int *relevant, i
 
 int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
 int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, const char *out_file); // Runs every query in queries_file to compare to qrels, prints and saves the averages.
+
+/* fuzzy.c (Sreenandhu Siju Nair) */
+#define MAX_FUZZY_DIST 2
+#define MAX_FUZZY_MATCHES 32
+
+typedef struct {
+    char word[MAX_WORD_LEN];
+    int  dist;
+    int  doc_count;   /* how many documents contain the word */
+} FuzzyMatch;
+
+int edit_distance_bounded(const char *a, const char *b, int max);
+int fuzzy_terms(const Index *idx, const char *word, int max_dist,
+                FuzzyMatch *out, int max_out);
+
+#define MIN_PREFIX_LEN 2
+
+int prefix_terms(const Index *idx, const char *prefix, FuzzyMatch *out, int max_out);
+
+/* phrase.c (Sreenandhu Siju Nair) */
+#define MAX_PHRASE_WORDS 8
+
+int phrase_count_in_file(const char *path, char words[][MAX_WORD_LEN], int n);
+int phrase_search(const Index *idx, const char *phrase, int *scores, int *out_checked);
 
 #endif
