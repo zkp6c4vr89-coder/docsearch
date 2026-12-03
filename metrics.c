@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include "common.h"
 
 int qrels_load(QrelList *q, const char *filename){
@@ -106,4 +107,54 @@ double  reciprocal_rank(const int *results, int n_results, const int *relevant, 
         }
     }
     return 0.0;
+}
+
+double average_precision_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant){ // avg of precision at each relevant result divided by best possible precision
+    if(k<=0 || n_relevant == 0){
+        return 0.0;
+    }
+    int hits = 0;
+    double sum = 0.0;
+    for(int i=0; i<k && i< n_results; i++){
+        if(is_relevant(results[i], relevant, n_relevant)){
+            hits++;
+            sum += (double)hits/(i+1); //precision at this rank
+        }
+    }
+    int best_possible; //most relevant docs the top k could hold
+    if(n_relevant < k){
+        best_possible = n_relevant;
+    }
+    else{
+        best_possible = k;
+    }
+    return sum/best_possible;
+}
+
+static double discount(int rank){ //how much a relevant result at this rank is worth
+    return 1.0/(log(rank+1.0)/log(2.0));
+}
+
+double ndcg_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant){ //dcg divided by idcg, 1.0 means all the relevant docs are at the top
+    if(k<=0 || n_relevant == 0){
+        return 0.0;
+    }
+    double dcg = 0.0; //what the search actually got
+    for(int i=0; i<k && i< n_results; i++){
+        if(is_relevant(results[i], relevant, n_relevant)){
+            dcg += discount(i+1);
+        }
+    }
+    double idcg = 0.0; //the best it could have got
+    int best_possible;
+    if(n_relevant < k){
+        best_possible = n_relevant;
+    }
+    else{
+        best_possible = k;
+    }
+    for(int i=0; i<best_possible; i++){
+        idcg += discount(i+1);
+    }
+    return dcg/idcg;
 }

@@ -143,11 +143,53 @@ double precision_at_k(const int *results, int n_results, int k, const int *relev
 double recall_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant); //guard against n_relevant = 0 which would divide by 0
 double reciprocal_rank(const int *results, int n_results, const int *relevant, int n_relevant);
 
+// metrics advanced feature (Zoyal Ahmed Khan)
+double average_precision_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant); //average of this over all queries is MAP@K
+double ndcg_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant); //1.0 means a perfect ranking
+
 // evaluate header (Zoyal Ahmed Khan)
 #define MAX_K 100   // largest K supported
 
 int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
 int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, const char *out_file); // Runs every query in queries_file to compare to qrels, prints and saves the averages.
+
+// advanced feature: sorted index header (Zoyal Ahmed Khan)
+typedef struct { // (word, doc) pair, used for sorting
+    const char *word; 
+    int doc;
+} Pair;
+
+typedef struct //one posting, no next pointer needed because they sit next to each other
+{
+    int doc_id;
+    int freq;
+}
+SortedPosting;
+
+typedef struct //one term, its postings are a block inside the postings array
+{
+    const char *text; //the word
+    int doc_count; //how many postings this term has
+    int first; //where its postings start in the postings array
+}
+SortedTerm;
+
+typedef struct //the whole sorted index
+{
+    SortedTerm *terms; //in alphabetical order
+    int num_terms;
+    SortedPosting *postings; //all postings back to back, grouped by term
+    int num_postings;
+    char *pool; //all the words stored together in one block
+    size_t pool_size;
+}
+SortedIndex;
+
+int sorted_build(SortedIndex *s, const char *const *words, const int *doc_ids, long n_tokens);
+const SortedTerm *sorted_lookup(const SortedIndex *s, const char *word); //binary search, NULL if the word is not there
+void sorted_free(SortedIndex *s);
+size_t sorted_memory_bytes(const SortedIndex *s); //estimate from sizeof, ignores the extra bytes malloc adds
+size_t hash_index_memory_bytes(const Index *idx); //same estimate for the hash index
 
 /* fuzzy.c (Sreenandhu Siju Nair) */
 #define MAX_FUZZY_DIST 2

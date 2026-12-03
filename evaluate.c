@@ -43,6 +43,8 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
     double sum_precision = 0;
     double sum_recall = 0;
     double sum_rr = 0;
+    double sum_ap = 0;
+    double sum_ndcg = 0;
     int evaluated = 0; // queries already judged
     int query_number = 0; // position in the file (starts at 1)
     char line[4096];
@@ -60,12 +62,14 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
         int n_results = placeholder_search(idx, line, k, doc_ids);
 
         int results[MAX_K];
-        for (int i = 0; i < n_results; i++)
-            results[i] = cranfield_number_from_path(idx->docs[doc_ids[i]].path);
-
+        for (int i = 0; i < n_results; i++){
+            results[i] = cranfield_number_from_path((*idx).docs[doc_ids[i]].path);
+        }
         sum_precision += precision_at_k(results, n_results, k, relevant, n_relevant);
         sum_recall += recall_at_k(results, n_results, k, relevant, n_relevant);
         sum_rr += reciprocal_rank(results, n_results, relevant, n_relevant);
+        sum_ap += average_precision_at_k(results, n_results, k, relevant, n_relevant);
+        sum_ndcg += ndcg_at_k(results, n_results, k, relevant, n_relevant);
         evaluated++;
     }
     fclose(qf);
@@ -75,7 +79,9 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
     }
     double avg_p = sum_precision / evaluated; // avg precision
     double avg_r = sum_recall / evaluated; // avg recall
-    double mrr = sum_rr / evaluated; // avg reciprocal rank
+    double mrr = sum_rr / evaluated; // mean reciprocal rank
+    double map = sum_ap / evaluated; // mean average precision
+    double ndcg = sum_ndcg / evaluated; // avg ndcg
 
     FILE *out = fopen(out_file, "w"); // output and then save the the same text to a
     if (out == NULL) {
@@ -83,12 +89,17 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
         return -1;
     }
     for (int pass = 0; pass < 2; pass++){
-        FILE *dest = (pass == 0) ? stdout : out;
+        FILE *dest = out;
+        if (pass == 0){
+            dest = stdout;
+        }
         fprintf(dest, "Evaluated %d queries with judgements.\n", evaluated);
         fprintf(dest, "Relevant means: judgement >= %d\n", MIN_RELEVANCE);
         fprintf(dest, "Average Precision: %.4f\n", avg_p);
         fprintf(dest, "Average Recall: %.4f\n", avg_r);
         fprintf(dest, "Mean Reciprocal Rank: %.4f\n", mrr);
+        fprintf(dest, "Mean Average Precision: %.4f\n", map);
+        fprintf(dest, "Average NDCG: %.4f\n", ndcg);
     }
     if(out != NULL) fclose(out);
     return 0;
