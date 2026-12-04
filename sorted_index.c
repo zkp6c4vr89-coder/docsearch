@@ -8,7 +8,9 @@ static int compare_pairs(const void *a, const void *b) { //sorting alphabeticall
     const Pair *x = a;
     const Pair *y = b;
     int c = strcmp((*x).word, (*y).word);
-    if (c != 0) return c;
+    if (c != 0) {
+        return c;
+    }
     return ((*x).doc > (*y).doc) - ((*x).doc < (*y).doc);
 }
 
@@ -19,10 +21,13 @@ int sorted_build(SortedIndex *s, const char *const *words, const int *doc_ids, l
     (*s).num_postings = 0;
     (*s).pool = NULL;   
     (*s).pool_size = 0;
-    if (n_tokens <= 0) return 0;
-
+    if (n_tokens <= 0) {
+        return 0;
+    }
     Pair *pairs = malloc(n_tokens * sizeof(Pair));
-    if (pairs == NULL) return -1;
+    if (pairs == NULL) {
+        return -1;
+    }
     for (long i = 0; i < n_tokens; i++) {
         pairs[i].word = words[i];
         pairs[i].doc = doc_ids[i];

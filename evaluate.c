@@ -11,7 +11,9 @@
 static int cranfield_number_from_path(const char *path) { //turning a filename into its cranfield number
     const char *base = path;
     for (const char *p = path; *p; p++){ // skipping folder part
-        if (*p == '/' || *p == '\\') base = p + 1;
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
     }
     int number = -1; // -1 means no digits found
     const char *p = base;
@@ -51,12 +53,16 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
 
     while (fgets(line, sizeof line, qf) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
-        if (line[0] == '\0') continue; // skip blank lines
+        if (line[0] == '\0') {
+            continue; // skip blank lines
+        }
         query_number++;
 
         int relevant[MAX_RELEVANT]; // which documents were judged relevant for this query
         int n_relevant = qrels_relevant_docs(qrels, query_number, relevant, MAX_RELEVANT);
-        if (n_relevant == 0) continue; // no judgements means cant be scored
+        if (n_relevant == 0) {
+            continue; // no judgements means cant be scored
+        }
 
         int doc_ids[MAX_K];
         int n_results = placeholder_search(idx, line, k, doc_ids);
@@ -83,7 +89,7 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
     double map = sum_ap / evaluated; // mean average precision
     double ndcg = sum_ndcg / evaluated; // avg ndcg
 
-    FILE *out = fopen(out_file, "w"); // output and then save the the same text to a
+    FILE *out = fopen(out_file, "w"); // same text is printed and saved to output file
     if (out == NULL) {
         fprintf(stderr, "Error: cannot open '%s' for writing\n", out_file);
         return -1;
@@ -101,6 +107,6 @@ int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *
         fprintf(dest, "Mean Average Precision: %.4f\n", map);
         fprintf(dest, "Average NDCG: %.4f\n", ndcg);
     }
-    if(out != NULL) fclose(out);
+    fclose(out);
     return 0;
 }

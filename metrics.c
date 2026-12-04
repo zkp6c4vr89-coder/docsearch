@@ -28,8 +28,9 @@ int qrels_load(QrelList *q, const char *filename){
             r.query = a;
             r.doc = b;
             r.rel = c;
+        } else {
+            continue; //to skip blank lines
         }
-        else continue; //to skip blank lines
         if((*q).count == capacity){ //make array bigger if full
             if(capacity == 0){
                 capacity = 256;
@@ -90,7 +91,9 @@ double precision_at_k(const int *results, int n_results, int k, const int *relev
 }
 
 double recall_at_k(const int *results, int n_results, int k, const int *relevant, int n_relevant){ //checking how many of the total relevant docs are in k
-    if(n_relevant == 0) return 0.0;
+    if(n_relevant == 0) {
+        return 0.0;
+    }
     int found = 0;
     for(int i = 0; i < k && i< n_results; i++){
         if (is_relevant(results[i], relevant, n_relevant)){
