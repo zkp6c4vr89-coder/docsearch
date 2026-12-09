@@ -76,6 +76,8 @@ int main(void) {
     int last_count = 0;
     int fuzzy_on = 0;                 /* option 10 */
     int last_fuzzy = 0;               /* the setting the last search used */
+    EvalResult eval;                  /* option 11 */
+    int eval_done = 0;
     static QueryPlan plan;            /* how the last query was understood */
     static char last_expanded[MAX_QUERY_TERMS * MAX_WORD_LEN] = "";
 
@@ -94,6 +96,7 @@ int main(void) {
         printf("8. Save Index\n");
         printf("9. Load Index\n");
         printf("10. Fuzzy Search: %s\n", fuzzy_on ? "ON" : "OFF");
+        printf("11. Evaluate on Cranfield\n");
         printf("0. Exit\n");
         printf("Choice: ");
 
@@ -138,6 +141,7 @@ int main(void) {
                 last_count = 0;
                 last_query[0] = '\0';
                 last_expanded[0] = '\0';
+                eval_done = 0;
                 collection_loaded = 1;
                 printf("Collection loaded successfully.\n");
                 break;
@@ -153,6 +157,7 @@ int main(void) {
                 last_count = 0;
                 last_query[0] = '\0';
                 last_expanded[0] = '\0';
+                eval_done = 0;
                 {
                     int indexed = build_index(&idx, docs, doc_count);
                     if (indexed < 0) {
@@ -289,6 +294,7 @@ int main(void) {
                     info.fuzzy_on = last_fuzzy;
                     info.top_k = top_k;
                     info.searches_run = searches_run;
+                    info.eval = eval_done ? &eval : NULL;
                     if (save_reports(index_ready ? &idx : NULL, last_results, last_count, &info,
                                      "report.txt", "report.csv") != 0) {
                         printf("Error saving report files.\n");
@@ -346,6 +352,7 @@ int main(void) {
                 last_count = 0;
                 last_query[0] = '\0';
                 last_expanded[0] = '\0';
+                eval_done = 0;
                 printf("Index loaded successfully (%d documents).\n", idx.num_docs);
                 if (collection_loaded && idx.num_docs != doc_count) {
                     printf("Warning: this index has %d documents but the loaded collection has %d.\n",
@@ -354,12 +361,46 @@ int main(void) {
                 }
                 break;
 
+            case 11:
+                if (!index_ready) {
+                    printf("Please build or load an index first.\n");
+                    break;
+                }
+                {
+                    char qfile[MAX_PATH_LEN];
+                    char rfile[MAX_PATH_LEN];
+                    if (!ask_file_name("Query file (e.g. data/cranfield/raw/cran.qry.xml): ", qfile, sizeof(qfile)) ||
+                        !ask_file_name("Qrels file (e.g. data/cranfield/raw/cranqrel.trec.txt): ", rfile, sizeof(rfile))) {
+                        printf("No file name entered.\n");
+                        break;
+                    }
+                    QrelList qrels = { NULL, 0 };
+                    qrels_load(&qrels, rfile);
+                    if (qrels.count == 0) {
+                        printf("Could not load any judgements from %s\n", rfile);
+                        qrels_free(&qrels);
+                        break;
+                    }
+                    EvalResult r;
+                    if (evaluate_corpus(&idx, qfile, &qrels, 10, &r) != 0) {
+                        printf("Evaluation failed.\n");
+                    } else {
+                        printf("\n--- Evaluation (top 10, TF-IDF ranking) ---\n");
+                        print_evaluation(stdout, &r);
+                        eval = r;
+                        eval_done = 1;
+                        has_results_or_stats = 1;
+                    }
+                    qrels_free(&qrels);
+                }
+                break;
+
             case 0:
                 printf("Exiting program...\n");
                 break;
 
             default:
-                printf("Unknown option. Choose between 0 and 10.\n");
+                printf("Unknown option. Choose between 0 and 11.\n");
         }
     } while (choice != 0);
 

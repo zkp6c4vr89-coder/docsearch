@@ -12,8 +12,6 @@
 #define REPEATS      20    // runs per query for the fast modes, then averaged
 #define PREFIX_KEEP  5     // prefix mode keeps this many letters of long words
 #define MAX_TERMS    256   // words a query can expand into
-#define MAX_QUERIES  256
-#define QUERY_LEN    1024
 
 enum { MODE_EXACT, MODE_FUZZY_FALLBACK, MODE_FUZZY_ALL, MODE_PREFIX,
        MODE_PHRASE, MODE_LINEAR, NUM_MODES };
@@ -22,56 +20,14 @@ static const char *mode_names[NUM_MODES] = {
     "exact", "fuzzy_fallback", "fuzzy_all", "prefix", "phrase", "linear_scan"
 };
 
-typedef struct {
-    int  num;
-    char text[QUERY_LEN];
-} Query;
-
 static Index idx;
-static Query queries[MAX_QUERIES];
+static QueryText *queries = NULL;   // from load_queries, numbered by position
 static char  terms[MAX_TERMS][MAX_WORD_LEN];
 
 // CPU time in milliseconds
 static double now_ms(void)
 {
     return 1000.0 * (double)clock() / CLOCKS_PER_SEC;
-}
-
-// reads <num> and <title> pairs from the TREC query file. Returns how many.
-static int load_queries(const char *path)
-{
-    char *xml = read_whole_file(path, NULL);
-    if (xml == NULL) {
-        return 0;
-    }
-
-    int n = 0;
-    char *p = xml;
-    while (n < MAX_QUERIES && (p = strstr(p, "<num>")) != NULL) {
-        p += strlen("<num>");
-        // Cranfield's <num> values have gaps (up to 365); the qrels number
-        // queries 1-225 by position, so use the position, not <num>
-        queries[n].num = n + 1;
-
-        char *start = strstr(p, "<title>");
-        char *end = (start != NULL) ? strstr(start, "</title>") : NULL;
-        if (start == NULL || end == NULL) {
-            break;
-        }
-        start += strlen("<title>");
-
-        size_t len = (size_t)(end - start);
-        if (len >= QUERY_LEN) {
-            len = QUERY_LEN - 1;
-        }
-        memcpy(queries[n].text, start, len);
-        queries[n].text[len] = '\0';
-        n++;
-        p = end;
-    }
-
-    free(xml);
-    return n;
 }
 
 // adds w to terms[] unless it's already there. Returns the new count.
@@ -162,7 +118,7 @@ int main(int argc, char *argv[])
     }
     printf("Index built in %.1f ms\n", now_ms() - t0);
 
-    int nq = load_queries(argv[2]);
+    int nq = load_queries(argv[2], &queries);
     QrelList qrels = { NULL, 0 };
     qrels_load(&qrels, argv[3]);
     if (nq == 0 || qrels.count == 0) {
@@ -232,7 +188,7 @@ int main(int argc, char *argv[])
                 for (int j = 0; j < nres; j++) {
                     found[j] = docno[results[j]];
                 }
-                int nrel = qrels_relevant_docs(&qrels, queries[q].num, relevant, count);
+                int nrel = qrels_relevant_docs(&qrels, q + 1, relevant, count);
                 if (nrel > 0) {
                     judged++;
                     sum_p  += precision_at_k(found, nres, K, relevant, nrel);
@@ -276,6 +232,7 @@ int main(int argc, char *argv[])
     free(iscores);
     free(relevant);
     qrels_free(&qrels);
+    free(queries);
     index_free(&idx);
     free(docs);
     return 0;

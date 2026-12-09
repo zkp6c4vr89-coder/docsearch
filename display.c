@@ -401,6 +401,11 @@ int save_reports(const Index *idx, const SearchResult *results, int n_results,
         fprintf(ftxt, "No search results recorded yet.\n");
     }
 
+    if (info->eval != NULL) {
+        fprintf(ftxt, "\nEvaluation on the query file (top %d):\n", info->eval->k);
+        print_evaluation(ftxt, info->eval);
+    }
+
     /* report.csv: one header for every row, so any CSV reader can load it as one table.
        search_result rows fill rank..snippet, statistic rows fill metric and value. */
     fprintf(fcsv, "record_type,rank,doc_id,path,matches,snippet,metric,value\n");
@@ -426,6 +431,15 @@ int save_reports(const Index *idx, const SearchResult *results, int n_results,
     fprintf(fcsv, "statistic,,,,,,words_searched,");
     write_csv_cell(fcsv, expanded);
     fputc('\n', fcsv);
+    if (info->eval != NULL) {
+        const EvalResult *e = info->eval;
+        fprintf(fcsv, "evaluation,,,,,,queries_judged,%d\n", e->judged);
+        fprintf(fcsv, "evaluation,,,,,,mean_p_at_%d,%.4f\n", e->k, e->precision);
+        fprintf(fcsv, "evaluation,,,,,,mean_r_at_%d,%.4f\n", e->k, e->recall);
+        fprintf(fcsv, "evaluation,,,,,,mrr,%.4f\n", e->mrr);
+        fprintf(fcsv, "evaluation,,,,,,map_at_%d,%.4f\n", e->k, e->map);
+        fprintf(fcsv, "evaluation,,,,,,ndcg_at_%d,%.4f\n", e->k, e->ndcg);
+    }
 
     int ok = !ferror(ftxt) && !ferror(fcsv);
     if (fclose(ftxt) != 0) {

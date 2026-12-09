@@ -158,7 +158,19 @@ void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
 int  rank_top_k(const Index *idx, const double *scores, const unsigned char *matched,
                 int k, int *out);   // ties: lower document ID first
 int  search_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n, int k, int *out);
-int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, const char *out_file); // Runs every query in queries_file to compare to qrels, prints and saves the averages.
+#define QUERY_LEN 1024   // longest query kept from a query file
+typedef struct { char text[QUERY_LEN]; } QueryText;
+
+typedef struct {
+    int queries;      // queries in the file
+    int judged;       // queries that have judgements (the averages are over these)
+    int k;
+    double precision, recall, mrr, map, ndcg;
+} EvalResult;
+
+int  load_queries(const char *path, QueryText **out); // TREC <title> XML or one query per line; numbered by position
+int  evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, EvalResult *out); // runs every query, compares to qrels, fills the averages
+void print_evaluation(FILE *dest, const EvalResult *r);
 
 // advanced feature: sorted index header (Zoyal Ahmed Khan)
 typedef struct { // (word, doc) pair, used for sorting
@@ -246,6 +258,7 @@ typedef struct {
     int fuzzy_on;           /* 1 if the last query used fuzzy matching (option 10 or the retry) */
     int top_k;
     int searches_run;
+    const EvalResult *eval; /* menu option 11, NULL if not run */
 } ReportInfo;
 
 int  save_reports(const Index *idx, const SearchResult *results, int n_results,
