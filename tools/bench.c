@@ -124,53 +124,6 @@ static int expand_query(const char *query, int mode)
     return n;
 }
 
-// TF-IDF: each matching word adds freq * log(total docs / docs with the word)
-static void score_terms(int n, double *scores)
-{
-    for (int d = 0; d < idx.num_docs; d++) {
-        scores[d] = 0.0;
-    }
-    for (int i = 0; i < n; i++) {
-        Term *t = index_lookup(&idx, terms[i]);
-        if (t == NULL || t->doc_count == 0) {
-            continue;
-        }
-        double idf = log((double)idx.num_docs / t->doc_count);
-        for (Posting *p = t->first; p != NULL; p = p->next) {
-            scores[p->doc_id] += p->freq * idf;
-        }
-    }
-}
-
-// picks the K highest-scoring documents (ties: lower ID first). Returns how many.
-static int top_k(const double *scores, int *out)
-{
-    int n = 0;
-    for (int r = 0; r < K; r++) {
-        int best = -1;
-        for (int d = 0; d < idx.num_docs; d++) {
-            if (scores[d] <= 0.0) {
-                continue;
-            }
-            int taken = 0;
-            for (int j = 0; j < n; j++) {
-                if (out[j] == d) {
-                    taken = 1;
-                    break;
-                }
-            }
-            if (!taken && (best < 0 || scores[d] > scores[best])) {
-                best = d;
-            }
-        }
-        if (best < 0) {
-            break;
-        }
-        out[n++] = best;
-    }
-    return n;
-}
-
 // the query's first two words as a phrase, or "" if it has fewer
 static void first_two_words(const char *query, char *out, size_t size)
 {
@@ -264,8 +217,7 @@ int main(int argc, char *argv[])
                     }
                 } else {
                     nterms = expand_query(queries[q].text, mode);
-                    score_terms(nterms, scores);
-                    nres = top_k(scores, results);
+                    nres = search_terms(&idx, terms, nterms, K, results);
                 }
             }
             double ms = (now_ms() - start) / reps;

@@ -151,6 +151,13 @@ double ndcg_at_k(const int *results, int n_results, int k, const int *relevant, 
 #define MAX_K 100   // largest K supported
 
 int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
+
+// search.c: the shared TF-IDF ranking, score += freq * log(num_docs / doc_count) per query word
+void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
+                 double *scores, unsigned char *matched);
+int  rank_top_k(const Index *idx, const double *scores, const unsigned char *matched,
+                int k, int *out);   // ties: lower document ID first
+int  search_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n, int k, int *out);
 int evaluate_corpus(const Index *idx, const char *queries_file, const QrelList *qrels, int k, const char *out_file); // Runs every query in queries_file to compare to qrels, prints and saves the averages.
 
 // advanced feature: sorted index header (Zoyal Ahmed Khan)
