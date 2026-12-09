@@ -30,3 +30,5 @@ bench_index.exe
 bench_index_results.csv
 test_adv
 test_adv.exe
+report.txt
+report.csv

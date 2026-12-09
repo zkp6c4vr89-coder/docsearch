@@ -7,6 +7,9 @@
 /* collections this small get one line per document in the statistics */
 #define SMALL_COLLECTION 10
 
+/* characters of a document shown by View Document */
+#define PREVIEW_CHARS 400
+
 int get_safe_choice(int *choice) {
     char buffer[256];
     
@@ -65,6 +68,13 @@ int main(void) {
     Index idx;
     char file_name[MAX_PATH_LEN];
 
+    /* last search, kept for Save Report */
+    int top_k = 10;
+    int searches_run = 0;
+    char last_query[MAX_PATH_LEN] = "";
+    static SearchResult last_results[MAX_K];
+    int last_count = 0;
+
     /* the index is always initialised, so index_free and index_load are safe at any time */
     index_init(&idx);
 
@@ -75,7 +85,7 @@ int main(void) {
         printf("3. Show Statistics\n");
         printf("4. Search\n");
         printf("5. View Document\n");
-        printf("6. Set Number of Results\n");
+        printf("6. Set Number of Results (current: %d)\n", top_k);
         printf("7. Save Report\n");
         printf("8. Save Index\n");
         printf("9. Load Index\n");
@@ -120,6 +130,8 @@ int main(void) {
                 }
                 index_ready = 0;
                 has_results_or_stats = 0;
+                last_count = 0;
+                last_query[0] = '\0';
                 collection_loaded = 1;
                 printf("Collection loaded successfully.\n");
                 break;
@@ -132,6 +144,8 @@ int main(void) {
                 index_free(&idx);
                 index_init(&idx);
                 index_ready = 0;
+                last_count = 0;
+                last_query[0] = '\0';
                 {
                     int indexed = build_index(&idx, docs, doc_count);
                     if (indexed < 0) {
@@ -178,6 +192,14 @@ int main(void) {
                         printf("(%d documents with 0 terms)\n", empty_docs);
                     }
                 }
+                printf("\n");
+                print_collection_term_bars(&idx, 10, 30);
+                if (idx.num_docs <= SMALL_COLLECTION) {
+                    for (int i = 0; i < idx.num_docs; i++) {
+                        printf("\n[Doc #%d] %s\n", i + 1, idx.docs[i].path);
+                        print_file_term_bars(idx.docs[i].path, 5, 18);
+                    }
+                }
                 has_results_or_stats = 1;
                 break;
 
@@ -186,7 +208,34 @@ int main(void) {
                     printf("Please build or load an index first.\n");
                     break;
                 }
-                printf("Performing search...\n");
+                {
+                    char query[MAX_PATH_LEN];
+                    if (!ask_file_name("Enter search query: ", query, sizeof(query))) {
+                        printf("Query cannot be empty.\n");
+                        break;
+                    }
+                    int ids[MAX_K];
+                    int n = placeholder_search(&idx, query, top_k, ids);
+                    for (int i = 0; i < n; i++) {
+                        last_results[i].doc = ids[i];
+                        last_results[i].matches = query_match_count(&idx, query, ids[i]);
+                        make_snippet(idx.docs[ids[i]].path, query,
+                                     last_results[i].snippet, sizeof(last_results[i].snippet));
+                    }
+                    last_count = n;
+                    str_copy(last_query, sizeof(last_query), query);
+                    searches_run++;
+
+                    printf("\n--- Top %d search results for \"%s\" ---\n", n, query);
+                    if (n == 0) {
+                        printf("No matching documents found.\n");
+                    }
+                    for (int i = 0; i < n; i++) {
+                        printf("%d. [Doc #%d] %s (matches: %d)\n   %s\n", i + 1,
+                               last_results[i].doc + 1, idx.docs[last_results[i].doc].path,
+                               last_results[i].matches, last_results[i].snippet);
+                    }
+                }
                 has_results_or_stats = 1;
                 break;
 
@@ -195,7 +244,20 @@ int main(void) {
                     printf("Please load a collection first.\n");
                     break;
                 }
-                printf("View document logic goes here...\n");
+                {
+                    /* the index's paths when it is ready, else the loaded collection's */
+                    int total = index_ready ? idx.num_docs : doc_count;
+                    printf("Enter document number (1-%d): ", total);
+                    int number = 0;
+                    if (get_safe_choice(&number) != 1 || number < 1 || number > total) {
+                        printf("Invalid document number.\n");
+                        break;
+                    }
+                    const char *path = index_ready ? idx.docs[number - 1].path : docs[number - 1].path;
+                    if (show_document(path, number, PREVIEW_CHARS) == 0) {
+                        has_results_or_stats = 1;
+                    }
+                }
                 break;
 
             case 7:
@@ -203,20 +265,26 @@ int main(void) {
                     printf("Nothing to save yet.\n");
                     break;
                 }
-                {
-                    FILE *f = fopen("report.txt", "w");
-                    if (f != NULL) {
-                        fprintf(f, "Report data saved.\n");
-                        fclose(f);
-                        printf("Report saved to report.txt\n");
-                    } else {
-                        printf("Error saving report.\n");
-                    }
+                if (save_reports(index_ready ? &idx : NULL, last_results, last_count,
+                                 last_query, top_k, searches_run,
+                                 "report.txt", "report.csv") != 0) {
+                    printf("Error saving report files.\n");
+                } else {
+                    printf("Reports saved to report.txt and report.csv\n");
                 }
                 break;
 
             case 6:
-                printf("Set number of results logic goes here...\n");
+                printf("Enter number of top results (1-%d): ", MAX_K);
+                {
+                    int k = 0;
+                    if (get_safe_choice(&k) != 1 || k < 1 || k > MAX_K) {
+                        printf("Please enter a whole number from 1 to %d.\n", MAX_K);
+                    } else {
+                        top_k = k;
+                        printf("Number of results set to %d.\n", top_k);
+                    }
+                }
                 break;
 
             case 8:
@@ -246,6 +314,8 @@ int main(void) {
                     break;
                 }
                 index_ready = 1;
+                last_count = 0;
+                last_query[0] = '\0';
                 printf("Index loaded successfully (%d documents).\n", idx.num_docs);
                 if (collection_loaded && idx.num_docs != doc_count) {
                     printf("Warning: this index has %d documents but the loaded collection has %d.\n",

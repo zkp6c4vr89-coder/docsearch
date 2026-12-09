@@ -215,4 +215,22 @@ int prefix_terms(const Index *idx, const char *prefix, FuzzyMatch *out, int max_
 int phrase_count_in_file(const char *path, char words[][MAX_WORD_LEN], int n);
 int phrase_search(const Index *idx, const char *phrase, int *scores, int *out_checked);
 
+/* display.c (kataletronella-cyber): snippets, term-frequency bars, report export */
+#define MAX_SNIPPET 512
+
+typedef struct {
+    int  doc;                    /* document id in the index (0-based) */
+    int  matches;                /* how many times the query words appear in it */
+    char snippet[MAX_SNIPPET];   /* "...context [Word] context..." */
+} SearchResult;
+
+int  make_snippet(const char *path, const char *query, char *out, size_t size);
+int  query_match_count(const Index *idx, const char *query, int doc);
+int  print_file_term_bars(const char *path, int top_n, int max_bar);
+void print_collection_term_bars(const Index *idx, int top_n, int max_bar);
+int  show_document(const char *path, int number, int preview_chars);
+int  save_reports(const Index *idx, const SearchResult *results, int n_results,
+                  const char *last_query, int top_k, int searches_run,
+                  const char *txt_path, const char *csv_path);
+
 #endif
