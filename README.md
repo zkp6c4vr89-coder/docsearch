@@ -57,8 +57,9 @@ find data/20news -type f | sort > files_20news.txt
 
 ## Searching
 
-Results are ranked by TF-IDF: each query word adds `freq * log(num_docs / doc_count)` to every
-document that contains it, so rare words count for more than common ones. Equal scores are listed in
+Results are ranked by TF-IDF: each query word adds `(1 + log(freq)) * log(num_docs / doc_count)` to
+every document that contains it, so rare words count for more than common ones, and a word repeated
+many times in one document doesn't drown out the other query words. Equal scores are listed in
 document order. Each result shows a snippet around the first matching word, e.g.
 `...reduce dependence on fossil fuels. [Solar] power is widely used.`
 

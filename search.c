@@ -4,8 +4,10 @@
 #include <math.h>
 #include "common.h"
 
-// TF-IDF: for each word, every document that has it gets freq * log(total docs / docs with the word),
+// TF-IDF: for each word, every document that has it gets (1 + log(freq)) * log(total docs / docs with the word),
 // so rare words count for much more than words like "the" that are in almost every document.
+// The log on freq (sublinear TF) stops one word repeated many times from outweighing the other words:
+// a word used 6 times scores 2.8x a single use, not 6x.
 // scores[d] is set for every document; matched[d] = 1 if document d has at least one of the words.
 // This is the one ranking formula used by the menu search, the evaluation and the benchmark.
 void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
@@ -23,7 +25,8 @@ void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
         double idf = log((double)idx->num_docs / t->doc_count);
         for (Posting *p = t->first; p != NULL; p = p->next) {
             if (p->doc_id >= 0 && p->doc_id < idx->num_docs) {
-                scores[p->doc_id] += p->freq * idf;
+                double tf = (p->freq > 0) ? 1.0 + log((double)p->freq) : 0.0;
+                scores[p->doc_id] += tf * idf;
                 matched[p->doc_id] = 1;
             }
         }

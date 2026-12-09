@@ -152,7 +152,7 @@ double ndcg_at_k(const int *results, int n_results, int k, const int *relevant, 
 
 int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
 
-// search.c: the shared TF-IDF ranking, score += freq * log(num_docs / doc_count) per query word
+// search.c: the shared TF-IDF ranking, score += (1 + log(freq)) * log(num_docs / doc_count) per query word
 void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
                  double *scores, unsigned char *matched);
 int  rank_top_k(const Index *idx, const double *scores, const unsigned char *matched,
