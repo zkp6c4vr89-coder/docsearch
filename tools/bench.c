@@ -24,6 +24,7 @@ static Index idx;
 static QueryText *queries = NULL;   // from load_queries, numbered by position
 static char  terms[MAX_TERMS][MAX_WORD_LEN];
 static double weights[MAX_TERMS];   // exact 1, fuzzy 1/(1 + distance), prefix 1, as in the menu search
+static int    groups[MAX_TERMS];    // which typed word each term came from (best variant per word counts)
 
 // CPU time in milliseconds
 static double now_ms(void)
@@ -31,9 +32,9 @@ static double now_ms(void)
     return 1000.0 * (double)clock() / CLOCKS_PER_SEC;
 }
 
-// adds w to terms[] with its weight unless it's already there (then the larger weight is kept).
-// Returns the new count.
-static int add_term(int n, const char *w, double weight)
+// adds w to terms[] with its weight and group unless it's already there (then it keeps its first
+// group and the larger weight). Returns the new count.
+static int add_term(int n, const char *w, double weight, int group)
 {
     for (int i = 0; i < n; i++) {
         if (strcmp(terms[i], w) == 0) {
@@ -48,6 +49,7 @@ static int add_term(int n, const char *w, double weight)
     }
     strcpy(terms[n], w);
     weights[n] = weight;
+    groups[n] = group;
     return n + 1;
 }
 
@@ -58,16 +60,18 @@ static int expand_query(const char *query, int mode)
     const char *p = query;
     char w[MAX_WORD_LEN];
     int n = 0;
+    int g = -1;   // index of the typed word
 
     while (next_token(&p, w)) {
+        g++;
         int in_index = (index_lookup(&idx, w) != NULL);
 
         if (mode == MODE_EXACT || (mode == MODE_FUZZY_FALLBACK && in_index)) {
-            n = add_term(n, w, 1.0);
+            n = add_term(n, w, 1.0, g);
         } else if (mode == MODE_FUZZY_FALLBACK || mode == MODE_FUZZY_ALL) {
             int k = fuzzy_terms(&idx, w, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
             for (int i = 0; i < k; i++) {
-                n = add_term(n, m[i].word, 1.0 / (1.0 + m[i].dist));
+                n = add_term(n, m[i].word, 1.0 / (1.0 + m[i].dist), g);
             }
         } else if (mode == MODE_PREFIX) {
             if (strlen(w) > PREFIX_KEEP) {
@@ -76,10 +80,10 @@ static int expand_query(const char *query, int mode)
                 prefix[PREFIX_KEEP] = '\0';
                 int k = prefix_terms(&idx, prefix, m, MAX_FUZZY_MATCHES);
                 for (int i = 0; i < k; i++) {
-                    n = add_term(n, m[i].word, 1.0);
+                    n = add_term(n, m[i].word, 1.0, g);
                 }
             } else {
-                n = add_term(n, w, 1.0);
+                n = add_term(n, w, 1.0, g);
             }
         }
     }
@@ -191,7 +195,7 @@ int main(int argc, char *argv[])
                     }
                 } else {
                     nterms = expand_query(queries[q].text, mode);
-                    nres = search_terms(&idx, terms, weights, nterms, K, results);
+                    nres = search_terms(&idx, terms, weights, groups, nterms, K, results);
                 }
             }
             double ms = (now_ms() - start) / reps;

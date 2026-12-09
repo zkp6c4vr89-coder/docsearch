@@ -30,9 +30,10 @@ static double fuzzy_weight(int dist)
     return 1.0 / (1.0 + dist);
 }
 
-// adds word to plan->terms with the given weight. If it is already there it keeps the larger
-// weight, so a word typed exactly is never weakened by also being someone else's fuzzy match.
-static void add_term(QueryPlan *plan, const char *word, double weight)
+// adds word to plan->terms with the given weight, as part of typed word `group`. If it is already
+// there it keeps its first group and the larger weight, so a word typed exactly is never weakened
+// by also being someone else's fuzzy match.
+static void add_term(QueryPlan *plan, const char *word, double weight, int group)
 {
     for (int i = 0; i < plan->n_terms; i++) {
         if (strcmp(plan->terms[i], word) == 0) {
@@ -45,6 +46,7 @@ static void add_term(QueryPlan *plan, const char *word, double weight)
     if (plan->n_terms < MAX_QUERY_TERMS) {
         str_copy(plan->terms[plan->n_terms], MAX_WORD_LEN, word);
         plan->weights[plan->n_terms] = weight;
+        plan->groups[plan->n_terms] = group;
         plan->n_terms++;
     }
 }
@@ -189,7 +191,7 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
             char words[MAX_PHRASE_WORDS][MAX_WORD_LEN];
             int nw = clean_words(part->text, words, MAX_PHRASE_WORDS);
             for (int j = 0; j < nw && j < MAX_PHRASE_WORDS; j++) {
-                add_term(plan, words[j], 1.0);   // phrase words are always matched exactly
+                add_term(plan, words[j], 1.0, plan->n_groups++);   // phrase words: exact, one group each
             }
             if (plan->n_phrases == MAX_QUERY_PHRASES) {
                 snprintf(plan->error, sizeof plan->error,
@@ -198,7 +200,12 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
             }
             str_copy(plan->phrases[plan->n_phrases], QUERY_TEXT_LEN, part->text);
             plan->n_phrases++;
-        } else if (part->type == PART_PREFIX) {
+            continue;
+        }
+
+        // a word or prefix: it and all its expansions form one group
+        int group = plan->n_groups++;
+        if (part->type == PART_PREFIX) {
             int k = prefix_terms(idx, part->text, m, MAX_FUZZY_MATCHES);
             if (k < 0) {
                 snprintf(plan->error, sizeof plan->error,
@@ -211,7 +218,7 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
                 add_note(plan, msg);
             }
             for (int j = 0; j < k; j++) {
-                add_term(plan, m[j].word, 1.0);   // prefix matches count fully
+                add_term(plan, m[j].word, 1.0, group);   // prefix matches count fully
             }
         } else if (fuzzy_all) {
             int k = fuzzy_terms(idx, part->text, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
@@ -220,16 +227,16 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
                 add_note(plan, msg);
             }
             for (int j = 0; j < k; j++) {
-                add_term(plan, m[j].word, fuzzy_weight(m[j].dist));
+                add_term(plan, m[j].word, fuzzy_weight(m[j].dist), group);
             }
         } else if (index_lookup(idx, part->text) != NULL) {
-            add_term(plan, part->text, 1.0);
+            add_term(plan, part->text, 1.0, group);
         } else {
             int k = fuzzy_terms(idx, part->text, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
             if (k > 0) {
                 snprintf(msg, sizeof msg, "No exact match for \"%s\", using \"%s\"",
                          part->text, m[0].word);
-                add_term(plan, m[0].word, fuzzy_weight(m[0].dist));
+                add_term(plan, m[0].word, fuzzy_weight(m[0].dist), group);
             } else {
                 snprintf(msg, sizeof msg, "No match for \"%s\"", part->text);
             }
@@ -247,7 +254,7 @@ static int rank_plan(const Index *idx, QueryPlan *plan, int k, int *out)
     }
     double *scores = xmalloc((size_t)idx->num_docs * sizeof(double));
     unsigned char *matched = xmalloc((size_t)idx->num_docs);
-    score_terms(idx, plan->terms, plan->weights, plan->n_terms, scores, matched);
+    score_terms(idx, plan->terms, plan->weights, plan->groups, plan->n_terms, scores, matched);
 
     if (plan->n_phrases > 0) {
         int *counts = xmalloc((size_t)idx->num_docs * sizeof(int));

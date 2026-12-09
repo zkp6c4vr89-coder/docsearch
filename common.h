@@ -153,13 +153,15 @@ double ndcg_at_k(const int *results, int n_results, int k, const int *relevant, 
 int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_ids);
 
 // search.c: the shared TF-IDF ranking, score += (1 + log(freq)) * log(num_docs / doc_count) per query word
-// weights[i] scales word i (exact 1, fuzzy 1/(1 + distance), prefix 1); NULL means all 1
-void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights, int n,
-                 double *scores, unsigned char *matched);
+// weights[i] scales word i (exact 1, fuzzy 1/(1 + distance), prefix 1); NULL means all 1.
+// groups[i] is the typed word that word i came from: per group a document gets only its best word,
+// then the groups are summed. NULL means every word is its own group.
+void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights,
+                 const int *groups, int n, double *scores, unsigned char *matched);
 int  rank_top_k(const Index *idx, const double *scores, const unsigned char *matched,
                 int k, int *out);   // ties: lower document ID first
-int  search_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights, int n,
-                  int k, int *out);
+int  search_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights,
+                  const int *groups, int n, int k, int *out);
 #define QUERY_LEN 1024   // longest query kept from a query file
 typedef struct { char text[QUERY_LEN]; } QueryText;
 
@@ -276,6 +278,8 @@ int  save_reports(const Index *idx, const SearchResult *results, int n_results,
 typedef struct {
     char terms[MAX_QUERY_TERMS][MAX_WORD_LEN];   /* index words used for ranking */
     double weights[MAX_QUERY_TERMS];             /* how much each word counts: exact 1, fuzzy 1/(1 + distance) */
+    int    groups[MAX_QUERY_TERMS];              /* which typed word each index word came from */
+    int    n_groups;
     int  n_terms;
     char phrases[MAX_QUERY_PHRASES][QUERY_TEXT_LEN];
     int  n_phrases;
