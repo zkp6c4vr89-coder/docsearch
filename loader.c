@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <string.h>
+#include <ctype.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include "common.h"
@@ -174,6 +175,19 @@ static void path_list_free(PathList *pl)
     pl->cap = 0;
 }
 
+// 1 if the file name starts with "readme" in any case (README, README.TXT, readme.md...).
+// Datasets ship these to describe themselves, they are not documents.
+static int is_readme(const char *name)
+{
+    const char *r = "readme";
+    for (int i = 0; r[i] != '\0'; i++) {
+        if (tolower((unsigned char)name[i]) != r[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 // adds every file under dir, including subfolders, to pl
 static void collect_files(const char *dir, PathList *pl)
 {
@@ -187,6 +201,10 @@ static void collect_files(const char *dir, PathList *pl)
     while ((entry = readdir(d)) != NULL) {
         // skip ".", ".." and hidden files like .DS_Store
         if (entry->d_name[0] == '.') {
+            continue;
+        }
+        // skip the dataset's own README, it is not a document
+        if (is_readme(entry->d_name)) {
             continue;
         }
 
