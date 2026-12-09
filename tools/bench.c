@@ -157,14 +157,15 @@ int main(int argc, char *argv[])
         return 1;
     }
     fprintf(csv, "mode,queries,avg_terms,avg_ms,max_ms,queries_per_sec,"
-                 "mean_p_at_10,mean_r_at_10,mrr,avg_files_read\n");
-    printf("%-15s %9s %9s %9s %9s %7s %7s %7s %9s\n",
-           "mode", "terms", "avg ms", "max ms", "q/sec", "P@10", "R@10", "MRR", "files");
+                 "mean_p_at_10,mean_r_at_10,mrr,map_at_10,ndcg_at_10,avg_files_read\n");
+    printf("%-15s %9s %9s %9s %9s %7s %7s %7s %7s %7s %9s\n",
+           "mode", "terms", "avg ms", "max ms", "q/sec", "P@10", "R@10", "MRR", "MAP", "NDCG", "files");
 
     for (int mode = 0; mode < NUM_MODES; mode++) {
         int reps = (mode == MODE_LINEAR) ? 1 : REPEATS;
         int ranked = (mode < MODE_PHRASE);
         double total_ms = 0.0, max_ms = 0.0, sum_p = 0.0, sum_r = 0.0, sum_rr = 0.0;
+        double sum_ap = 0.0, sum_ndcg = 0.0;
         long sum_terms = 0, sum_read = 0;
         int judged = 0;
 
@@ -207,6 +208,8 @@ int main(int argc, char *argv[])
                     sum_p  += precision_at_k(found, nres, K, relevant, nrel);
                     sum_r  += recall_at_k(found, nres, K, relevant, nrel);
                     sum_rr += reciprocal_rank(found, nres, relevant, nrel);
+                    sum_ap += average_precision_at_k(found, nres, K, relevant, nrel);
+                    sum_ndcg += ndcg_at_k(found, nres, K, relevant, nrel);
                 }
             }
             if (mode == MODE_PHRASE) {
@@ -219,25 +222,28 @@ int main(int argc, char *argv[])
 
         if (ranked && judged == 0) {
             // no judgements: the terms and timings, with the precision columns left empty
-            printf("%-15s %9.1f %9.3f %9.3f %9.0f %7s %7s %7s %9s\n",
-                   mode_names[mode], (double)sum_terms / nq, avg_ms, max_ms, qps, "-", "-", "-", "-");
-            fprintf(csv, "%s,%d,%.1f,%.4f,%.4f,%.0f,,,,\n",
+            printf("%-15s %9.1f %9.3f %9.3f %9.0f %7s %7s %7s %7s %7s %9s\n",
+                   mode_names[mode], (double)sum_terms / nq, avg_ms, max_ms, qps,
+                   "-", "-", "-", "-", "-", "-");
+            fprintf(csv, "%s,%d,%.1f,%.4f,%.4f,%.0f,,,,,,\n",
                     mode_names[mode], nq, (double)sum_terms / nq, avg_ms, max_ms, qps);
         } else if (ranked) {
-            printf("%-15s %9.1f %9.3f %9.3f %9.0f %7.3f %7.3f %7.3f %9s\n",
+            printf("%-15s %9.1f %9.3f %9.3f %9.0f %7.3f %7.3f %7.3f %7.3f %7.3f %9s\n",
                    mode_names[mode], (double)sum_terms / nq, avg_ms, max_ms, qps,
-                   sum_p / judged, sum_r / judged, sum_rr / judged, "-");
-            fprintf(csv, "%s,%d,%.1f,%.4f,%.4f,%.0f,%.4f,%.4f,%.4f,\n",
+                   sum_p / judged, sum_r / judged, sum_rr / judged,
+                   sum_ap / judged, sum_ndcg / judged, "-");
+            fprintf(csv, "%s,%d,%.1f,%.4f,%.4f,%.0f,%.4f,%.4f,%.4f,%.4f,%.4f,\n",
                     mode_names[mode], nq, (double)sum_terms / nq, avg_ms, max_ms, qps,
-                    sum_p / judged, sum_r / judged, sum_rr / judged);
+                    sum_p / judged, sum_r / judged, sum_rr / judged,
+                    sum_ap / judged, sum_ndcg / judged);
         } else {
             char files[32] = "-";
             if (mode == MODE_PHRASE) {
                 snprintf(files, sizeof files, "%.1f", (double)sum_read / nq);
             }
-            printf("%-15s %9s %9.3f %9.3f %9.0f %7s %7s %7s %9s\n",
-                   mode_names[mode], "-", avg_ms, max_ms, qps, "-", "-", "-", files);
-            fprintf(csv, "%s,%d,,%.4f,%.4f,%.0f,,,,%s\n",
+            printf("%-15s %9s %9.3f %9.3f %9.0f %7s %7s %7s %7s %7s %9s\n",
+                   mode_names[mode], "-", avg_ms, max_ms, qps, "-", "-", "-", "-", "-", files);
+            fprintf(csv, "%s,%d,,%.4f,%.4f,%.0f,,,,,,%s\n",
                     mode_names[mode], nq, avg_ms, max_ms, qps,
                     (mode == MODE_PHRASE) ? files : "");
         }
