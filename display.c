@@ -77,7 +77,8 @@ static int query_words(const char *query, char words[][MAX_WORD_LEN], int max)
 // Words are matched whole (so "art" does not match inside "start"), ignoring case.
 // Returns 1 if a query word was found, 0 if not (out then holds the start of the document),
 // -1 if the file could not be read.
-int make_snippet(const char *path, const char *query, char *out, size_t size)
+int make_snippet_terms(const char *path, char words[][MAX_WORD_LEN], int nwords,
+                       char *out, size_t size)
 {
     if (size == 0) {
         return -1;
@@ -93,9 +94,6 @@ int make_snippet(const char *path, const char *query, char *out, size_t size)
     char *flat = xmalloc(raw_len + 1);
     flatten_whitespace(text, flat, raw_len + 1);
     free(text);
-
-    char words[MAX_QUERY_WORDS][MAX_WORD_LEN];
-    int nwords = query_words(query, words, MAX_QUERY_WORDS);
 
     // walk the words of the flattened text and stop at the first one in the query
     size_t len = strlen(flat);
@@ -154,11 +152,17 @@ int make_snippet(const char *path, const char *query, char *out, size_t size)
     return found;
 }
 
-// how many times the query's distinct words appear in document doc, from the index
-int query_match_count(const Index *idx, const char *query, int doc)
+// same, for a plain query: the snippet is built around its own words
+int make_snippet(const char *path, const char *query, char *out, size_t size)
 {
     char words[MAX_QUERY_WORDS][MAX_WORD_LEN];
     int nwords = query_words(query, words, MAX_QUERY_WORDS);
+    return make_snippet_terms(path, words, nwords, out, size);
+}
+
+// how many times the words in words[] appear in document doc, from the index
+int query_match_count_terms(const Index *idx, char words[][MAX_WORD_LEN], int nwords, int doc)
+{
     int total = 0;
     for (int i = 0; i < nwords; i++) {
         Term *t = index_lookup(idx, words[i]);
@@ -173,6 +177,14 @@ int query_match_count(const Index *idx, const char *query, int doc)
         }
     }
     return total;
+}
+
+// how many times the query's distinct words appear in document doc, from the index
+int query_match_count(const Index *idx, const char *query, int doc)
+{
+    char words[MAX_QUERY_WORDS][MAX_WORD_LEN];
+    int nwords = query_words(query, words, MAX_QUERY_WORDS);
+    return query_match_count_terms(idx, words, nwords, doc);
 }
 
 /* ---------- 2. Document preview and term-frequency bars ---------- */
@@ -345,9 +357,11 @@ static void write_csv_cell(FILE *fp, const char *val)
 // saves the last search results and the run statistics to txt_path and csv_path.
 // idx may be NULL if no index is ready. Returns 0 on success, -1 if a file could not be written.
 int save_reports(const Index *idx, const SearchResult *results, int n_results,
-                 const char *last_query, int top_k, int searches_run,
-                 const char *txt_path, const char *csv_path)
+                 const ReportInfo *info, const char *txt_path, const char *csv_path)
 {
+    const char *last_query = info->query;
+    int top_k = info->top_k;
+    int searches_run = info->searches_run;
     FILE *ftxt = fopen(txt_path, "w");
     FILE *fcsv = fopen(csv_path, "w");
     if (ftxt == NULL || fcsv == NULL) {
@@ -360,6 +374,8 @@ int save_reports(const Index *idx, const SearchResult *results, int n_results,
         return -1;
     }
     const char *query = (last_query != NULL && last_query[0] != '\0') ? last_query : "(none)";
+    const char *expanded = (info->expanded != NULL && info->expanded[0] != '\0') ? info->expanded : "(none)";
+    const char *fuzzy = info->fuzzy_on ? "ON" : "OFF";
     int num_docs = idx ? idx->num_docs : 0;
 
     /* report.txt */
@@ -371,7 +387,9 @@ int save_reports(const Index *idx, const SearchResult *results, int n_results,
     }
     fprintf(ftxt, "Top-K setting: %d\n", top_k);
     fprintf(ftxt, "Searches run: %d\n", searches_run);
-    fprintf(ftxt, "Last query: %s\n\n", query);
+    fprintf(ftxt, "Fuzzy search (last query): %s\n", fuzzy);
+    fprintf(ftxt, "Last query (as typed): %s\n", query);
+    fprintf(ftxt, "Words searched: %s\n\n", expanded);
     if (n_results > 0 && idx != NULL) {
         fprintf(ftxt, "Top search results:\n");
         for (int i = 0; i < n_results; i++) {
@@ -401,8 +419,12 @@ int save_reports(const Index *idx, const SearchResult *results, int n_results,
     fprintf(fcsv, "statistic,,,,,,top_k,%d\n", top_k);
     fprintf(fcsv, "statistic,,,,,,searches_run,%d\n", searches_run);
     fprintf(fcsv, "statistic,,,,,,last_result_count,%d\n", n_results);
+    fprintf(fcsv, "statistic,,,,,,fuzzy_search,%s\n", fuzzy);
     fprintf(fcsv, "statistic,,,,,,last_query,");
     write_csv_cell(fcsv, query);
+    fputc('\n', fcsv);
+    fprintf(fcsv, "statistic,,,,,,words_searched,");
+    write_csv_cell(fcsv, expanded);
     fputc('\n', fcsv);
 
     int ok = !ferror(ftxt) && !ferror(fcsv);

@@ -232,12 +232,44 @@ typedef struct {
 } SearchResult;
 
 int  make_snippet(const char *path, const char *query, char *out, size_t size);
+int  make_snippet_terms(const char *path, char words[][MAX_WORD_LEN], int nwords,
+                        char *out, size_t size);
 int  query_match_count(const Index *idx, const char *query, int doc);
+int  query_match_count_terms(const Index *idx, char words[][MAX_WORD_LEN], int nwords, int doc);
 int  print_file_term_bars(const char *path, int top_n, int max_bar);
 void print_collection_term_bars(const Index *idx, int top_n, int max_bar);
 int  show_document(const char *path, int number, int preview_chars);
+/* what Save Report writes besides the results */
+typedef struct {
+    const char *query;      /* last query as typed */
+    const char *expanded;   /* index words it was turned into */
+    int fuzzy_on;           /* 1 if the last query used fuzzy matching (option 10 or the retry) */
+    int top_k;
+    int searches_run;
+} ReportInfo;
+
 int  save_reports(const Index *idx, const SearchResult *results, int n_results,
-                  const char *last_query, int top_k, int searches_run,
-                  const char *txt_path, const char *csv_path);
+                  const ReportInfo *info, const char *txt_path, const char *csv_path);
+
+/* query.c: menu query syntax. "a phrase" must appear as written, word* is a prefix,
+   other words are matched exactly (or by the closest fuzzy match if not in the index) */
+#define MAX_QUERY_TERMS   256    /* index words one query can expand into */
+#define MAX_QUERY_PHRASES 4
+#define QUERY_TEXT_LEN    1024
+#define QUERY_NOTE_LEN    2048
+
+typedef struct {
+    char terms[MAX_QUERY_TERMS][MAX_WORD_LEN];   /* index words used for ranking */
+    int  n_terms;
+    char phrases[MAX_QUERY_PHRASES][QUERY_TEXT_LEN];
+    int  n_phrases;
+    int  fuzzy_on;       /* every word was expanded to all its fuzzy matches */
+    int  fuzzy_retry;    /* 1 if zero results caused a retry with fuzzy on every word */
+    char expanded[MAX_QUERY_TERMS * MAX_WORD_LEN];   /* terms joined with spaces */
+    char notes[QUERY_NOTE_LEN];   /* messages for the user, one per line */
+    char error[256];              /* why the query could not be run */
+} QueryPlan;
+
+int run_query(const Index *idx, const char *raw, int fuzzy_on, int k, int *out, QueryPlan *plan);
 
 #endif
