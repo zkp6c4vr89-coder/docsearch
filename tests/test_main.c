@@ -188,6 +188,175 @@ static void test_phrase(const Index *index, const char *phrase, int *ok)
 // loads one list of files, indexes it, runs the linear scan tests,
 // then saves and reloads the index
 // returns 0 if everything worked
+// prints one PASS/FAIL line and clears *ok on a failure
+static void expect(const char *name, int pass, int *ok)
+{
+    printf("  %-62s %s\n", name, pass ? "PASS" : "FAIL");
+    if (!pass) {
+        *ok = 0;
+    }
+}
+
+// the query must be refused, with a message containing want
+static void expect_query_error(const Index *index, const char *query, const char *want, int *ok)
+{
+    static QueryPlan plan;
+    int out[MAX_K];
+    int n = run_query(index, query, 0, 10, out, &plan);
+    char name[160];
+    snprintf(name, sizeof name, "query [%s] -> \"%s\"", query, want);
+    expect(name, n == -1 && strstr(plan.error, want) != NULL, ok);
+}
+
+// 1 if the file has a word starting with prefix
+static int file_has_prefix_word(const char *path, const char *prefix)
+{
+    char *text = read_whole_file(path, NULL);
+    if (text == NULL) {
+        return 0;
+    }
+    const char *p = text;
+    char w[MAX_WORD_LEN];
+    int found = 0;
+    while (!found && next_token(&p, w)) {
+        found = (strncmp(w, prefix, strlen(prefix)) == 0);
+    }
+    free(text);
+    return found;
+}
+
+// the set of documents the indexed search returns for word must equal the set where
+// linear_scan (which re-reads every file) counts the word at least once
+static void linear_vs_indexed(const Index *index, const Document *docs, int count,
+                              const char *word, int *ok)
+{
+    int *ids = malloc((size_t)count * sizeof(int));
+    int *lin = malloc((size_t)count * sizeof(int));
+    unsigned char *in_search = calloc((size_t)count, 1);
+    if (ids == NULL || lin == NULL || in_search == NULL) {
+        free(ids);
+        free(lin);
+        free(in_search);
+        expect("linear vs indexed: out of memory", 0, ok);
+        return;
+    }
+    int n = placeholder_search(index, word, count, ids);   // K = every document
+    for (int i = 0; i < n; i++) {
+        in_search[ids[i]] = 1;
+    }
+    linear_scan(docs, count, word, lin);
+
+    int linear_docs = 0, differ = 0;
+    for (int d = 0; d < count; d++) {
+        if (lin[d] > 0) {
+            linear_docs++;
+        }
+        if ((lin[d] > 0) != (in_search[d] != 0)) {
+            differ++;
+        }
+    }
+    char name[160];
+    snprintf(name, sizeof name, "linear vs indexed \"%s\": search %d docs, linear %d docs",
+             word, n, linear_docs);
+    expect(name, differ == 0 && n == linear_docs, ok);
+    free(ids);
+    free(lin);
+    free(in_search);
+}
+
+// query parsing, fuzzy fallback, phrases, prefixes, linear vs indexed, evaluation
+static void test_search_features(const Index *index, const Document *docs, int count,
+                                 const char *list_path, int *ok)
+{
+    static QueryPlan plan;
+    int is_cran = (strstr(list_path, "cran") != NULL && count == 1400);
+
+    printf("Search features:\n");
+    expect_query_error(index, "\"boundary layer", "Unclosed quote", ok);
+    expect_query_error(index, "", "Empty query", ok);
+    expect_query_error(index, "   ", "Empty query", ok);
+    expect_query_error(index, "!!!", "Empty query", ok);
+    expect_query_error(index, "*", "needs letters", ok);
+    expect_query_error(index, "heat *", "needs letters", ok);
+    expect_query_error(index, "a*", "too short", ok);
+    expect_query_error(index, "\"\"", "Empty quotes", ok);
+    expect_query_error(index, "\"a b c d e f g h i\"", "at most", ok);
+
+    int *out = malloc((size_t)count * sizeof(int));
+    if (out == NULL) {
+        expect("out of memory", 0, ok);
+        return;
+    }
+
+    // a mixed query is split into a phrase and a prefix
+    int n = run_query(index, "\"boundary layer\" heat*", 0, count, out, &plan);
+    int has_heat = 0;
+    for (int i = 0; i < plan.n_terms; i++) {
+        if (strncmp(plan.terms[i], "heat", 4) == 0) {
+            has_heat = 1;
+        }
+    }
+    // the small sample has no heat... words, so only Cranfield checks the prefix part
+    expect("mixed [\"boundary layer\" heat*]: 1 phrase + heat... words",
+           n >= 0 && plan.n_phrases == 1 && strcmp(plan.phrases[0], "boundary layer") == 0 &&
+           (has_heat || !is_cran), ok);
+
+    if (!is_cran) {
+        free(out);
+        return;
+    }
+
+    // every phrase result really contains the phrase
+    char words[2][MAX_WORD_LEN] = { "boundary", "layer" };
+    n = run_query(index, "\"boundary layer\"", 0, count, out, &plan);
+    int confirmed = 0;
+    for (int i = 0; i < n; i++) {
+        if (phrase_count_in_file(index->docs[out[i]].path, words, 2) > 0) {
+            confirmed++;
+        }
+    }
+    char name[160];
+    snprintf(name, sizeof name, "\"boundary layer\": all %d results confirmed by phrase_count_in_file", n);
+    expect(name, n > 0 && confirmed == n, ok);
+
+    // every prefix result has a comput... word
+    n = run_query(index, "comput*", 0, count, out, &plan);
+    int with_prefix = 0;
+    for (int i = 0; i < n; i++) {
+        if (file_has_prefix_word(index->docs[out[i]].path, "comput")) {
+            with_prefix++;
+        }
+    }
+    snprintf(name, sizeof name, "comput*: all %d results contain a comput... word", n);
+    expect(name, n > 0 && with_prefix == n, ok);
+
+    // a misspelt word is replaced by its closest match, and the user is told
+    n = run_query(index, "boundry", 0, 10, out, &plan);
+    expect("boundry -> No exact match for \"boundry\", using \"boundary\"",
+           n > 0 && strstr(plan.notes, "No exact match for \"boundry\", using \"boundary\"") != NULL, ok);
+
+    printf("Linear vs indexed:\n");
+    linear_vs_indexed(index, docs, count, "boundary", ok);
+    linear_vs_indexed(index, docs, count, "pressure", ok);
+    linear_vs_indexed(index, docs, count, "heat", ok);
+
+    // evaluation: MRR well above 0 shows the query numbers line up with the qrels
+    const char *qfile = "data/cranfield/raw/cran.qry.xml";
+    const char *rfile = "data/cranfield/raw/cranqrel.trec.txt";
+    QrelList qrels = { NULL, 0 };
+    qrels_load(&qrels, rfile);
+    EvalResult r;
+    int rc = (qrels.count > 0) ? evaluate_corpus(index, qfile, &qrels, 10, &r) : -1;
+    printf("Evaluation:\n");
+    if (rc == 0) {
+        printf("  %d queries judged: P@10 %.4f, R@10 %.4f, MRR %.4f, MAP %.4f, NDCG %.4f\n",
+               r.judged, r.precision, r.recall, r.mrr, r.map, r.ndcg);
+    }
+    expect("evaluation on Cranfield runs and MRR > 0.3", rc == 0 && r.mrr > 0.3, ok);
+    qrels_free(&qrels);
+    free(out);
+}
+
 static int run_collection(const char *list_path)
 {
     int count = 0;
@@ -247,6 +416,7 @@ static int run_collection(const char *list_path)
     test_phrase(&idx, "heat transfer", &ok);
     test_phrase(&idx, "boundary zzzz", &ok);
     test_phrase(&idx, "boundary", &ok);
+    test_search_features(&idx, docs, count, list_path, &ok);
 
     if (!index_check_frequency_sum(&idx)) {
         printf("FAIL: frequencies do not add up to the total terms\n");
