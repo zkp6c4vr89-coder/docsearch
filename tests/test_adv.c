@@ -73,13 +73,19 @@ static void test_sorted_vs_hash(void) {
     srand(12345);
     static char vocab[VOCAB][12];
     for (int i = 0; i < VOCAB; i++) {
-        sprintf(vocab[i], "w%d", i * 7 + 1); // w1, w8, w15... and so on
+        snprintf(vocab[i], sizeof vocab[i], "w%d", i * 7 + 1); // w1, w8, w15... and so on
     }
 
     // random token stream, DOCS number of documents with 20 to 80 tokens each
     long cap = DOCS * 80;
     const char **words = malloc(cap * sizeof(char *));
     int *docs = malloc(cap * sizeof(int));
+    if (words == NULL || docs == NULL) {
+        check("memory for the token list", 0);
+        free(words);
+        free(docs);
+        return;
+    }
     long n = 0;
 
     Index idx;

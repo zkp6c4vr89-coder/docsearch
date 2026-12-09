@@ -25,3 +25,8 @@ split_cranfield.exe
 bench
 bench.exe
 bench_results.csv
+bench_index
+bench_index.exe
+bench_index_results.csv
+test_adv
+test_adv.exe

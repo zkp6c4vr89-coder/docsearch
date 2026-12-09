@@ -145,6 +145,10 @@ static double build_hash_time(Index *idx, int n_docs) { // builds the hash index
 static double build_sorted_time(SortedIndex *s, int n_docs) {
     int n = doc_start[n_docs];
     const char **words = malloc(n * sizeof(char *)); // the words as pointers, made before the timer starts
+    if (words == NULL) {
+        printf("out of memory\n");
+        exit(1);
+    }
     for (int t = 0; t < n; t++) {
         words[t] = vocab[word_of_token[t]];
     }
@@ -281,7 +285,7 @@ static void run_experiment_e(const Index *idx, int n_docs) { //uses the groups m
         length_us[i] = seconds * 1e6;
         length_qps[i] = 1 / seconds;
         char item[32];
-        sprintf(item, "%d words", lengths[i]);
+        snprintf(item, sizeof item, "%d words", lengths[i]);
         record("E_query_length", n_docs, item, length_us[i], "us_per_query");
     }
 }
@@ -309,7 +313,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    csv = fopen("bench_results.csv", "w");
+    csv = fopen("bench_index_results.csv", "w");
     if (csv != NULL) {
         fprintf(csv, "experiment,docs,item,value,unit\n");
     }
@@ -336,6 +340,10 @@ int main(int argc, char **argv) {
         // lookups
         const char **found = malloc(N_LOOKUPS * sizeof(char *));
         const char **missing = malloc(N_LOOKUPS * sizeof(char *));
+        if (found == NULL || missing == NULL) {
+            printf("out of memory\n");
+            exit(1);
+        }
         for (int i = 0; i < N_LOOKUPS; i++) {
             found[i] = sorted.terms[random_int(sorted.num_terms)].text; // a random word that exists
             for (int j = 0; j < 5; j++) {
@@ -435,7 +443,7 @@ int main(int argc, char **argv) {
     printf("\n(checksum %ld - ignore, it only stops the compiler skipping the work)\n", sink);
     if (csv != NULL) {
         fclose(csv);
-        printf("Saved bench_results.csv\n");
+        printf("Saved bench_index_results.csv\n");
     }
     return 0;
 }
