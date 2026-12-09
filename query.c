@@ -191,7 +191,7 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
             int k = prefix_terms(idx, part->text, m, MAX_FUZZY_MATCHES);
             if (k < 0) {
                 snprintf(plan->error, sizeof plan->error,
-                         "\"%s*\" is too short: a prefix needs at least %d letters.",
+                         "\"%.63s*\" is too short: a prefix needs at least %d letters.",
                          part->text, MIN_PREFIX_LEN);
                 return -1;
             }
