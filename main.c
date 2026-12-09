@@ -204,6 +204,7 @@ int main(void) {
                         printf("(%d documents with 0 terms)\n", empty_docs);
                     }
                 }
+                print_memory_estimate(stdout, &idx);
                 printf("\n");
                 print_collection_term_bars(&idx, 10, 30);
                 if (idx.num_docs <= SMALL_COLLECTION) {

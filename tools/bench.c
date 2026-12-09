@@ -1,10 +1,10 @@
-// Benchmark: runs every Cranfield query through each search mode, times it,
-// and scores the results against the qrels. Writes bench_results.csv.
-// usage: ./bench <list file> <cran.qry.xml> <cranqrel.trec.txt>
-// Ranking here is a simple TF-IDF stand-in until C's search is ready.
+// Benchmark: runs every query through each search mode and times it. With a qrels file it also
+// scores the top 10 against the judgements. Writes bench_results.csv.
+// usage: ./bench <list file> <cran.qry.xml> <cranqrel.trec.txt>   timing + precision
+//        ./bench <list file> <query file>                         timing only (one query per line)
+// Ranking is the shared TF-IDF search (search.c), the same as the menu and the evaluation.
 
 #include <string.h>
-#include <math.h>
 #include <time.h>
 #include "common.h"
 
@@ -94,10 +94,12 @@ static void first_two_words(const char *query, char *out, size_t size)
 
 int main(int argc, char *argv[])
 {
-    if (argc != 4) {
+    if (argc != 3 && argc != 4) {
         fprintf(stderr, "Usage: %s <list file> <cran.qry.xml> <cranqrel.trec.txt>\n", argv[0]);
+        fprintf(stderr, "       %s <list file> <query file, one query per line>   (timing only)\n", argv[0]);
         return 1;
     }
+    int has_qrels = (argc == 4);
 
     int count = 0;
     Document *docs = load_collection(argv[1], &count);
@@ -116,23 +118,32 @@ int main(int argc, char *argv[])
         fprintf(stderr, "Error: could not build the index\n");
         return 1;
     }
-    printf("Index built in %.1f ms\n", now_ms() - t0);
+    printf("Index built in %.1f ms (%d documents, %d unique terms, %d postings)\n",
+           now_ms() - t0, idx.num_docs, idx.unique_terms, idx.posting_count);
+    print_memory_estimate(stdout, &idx);
 
     int nq = load_queries(argv[2], &queries);
-    QrelList qrels = { NULL, 0 };
-    qrels_load(&qrels, argv[3]);
-    if (nq == 0 || qrels.count == 0) {
-        fprintf(stderr, "Error: no queries (%d) or no qrels (%d) loaded\n", nq, qrels.count);
+    if (nq <= 0) {
+        fprintf(stderr, "Error: no queries loaded from %s\n", argv[2]);
         return 1;
     }
-    printf("%d queries, %d judgements\n\n", nq, qrels.count);
+    QrelList qrels = { NULL, 0 };
+    if (has_qrels) {
+        qrels_load(&qrels, argv[3]);
+        if (qrels.count == 0) {
+            fprintf(stderr, "Error: no judgements loaded from %s\n", argv[3]);
+            return 1;
+        }
+        printf("%d queries, %d judgements\n\n", nq, qrels.count);
+    } else {
+        printf("%d queries, no judgements: timing only\n\n", nq);
+    }
 
     // Cranfield doc number of each document, from its file name (0067.txt -> 67)
     int *docno = malloc((size_t)count * sizeof(int));
-    double *scores = malloc((size_t)count * sizeof(double));
     int *iscores = malloc((size_t)count * sizeof(int));
     int *relevant = malloc((size_t)count * sizeof(int));
-    if (docno == NULL || scores == NULL || iscores == NULL || relevant == NULL) {
+    if (docno == NULL || iscores == NULL || relevant == NULL) {
         fprintf(stderr, "Error: out of memory\n");
         return 1;
     }
@@ -184,6 +195,8 @@ int main(int argc, char *argv[])
 
             if (ranked) {
                 sum_terms += nterms;
+            }
+            if (ranked && has_qrels) {
                 int found[K];
                 for (int j = 0; j < nres; j++) {
                     found[j] = docno[results[j]];
@@ -204,7 +217,13 @@ int main(int argc, char *argv[])
         double avg_ms = total_ms / nq;
         double qps = (avg_ms > 0.0) ? 1000.0 / avg_ms : 0.0;
 
-        if (ranked && judged > 0) {
+        if (ranked && judged == 0) {
+            // no judgements: the terms and timings, with the precision columns left empty
+            printf("%-15s %9.1f %9.3f %9.3f %9.0f %7s %7s %7s %9s\n",
+                   mode_names[mode], (double)sum_terms / nq, avg_ms, max_ms, qps, "-", "-", "-", "-");
+            fprintf(csv, "%s,%d,%.1f,%.4f,%.4f,%.0f,,,,\n",
+                    mode_names[mode], nq, (double)sum_terms / nq, avg_ms, max_ms, qps);
+        } else if (ranked) {
             printf("%-15s %9.1f %9.3f %9.3f %9.0f %7.3f %7.3f %7.3f %9s\n",
                    mode_names[mode], (double)sum_terms / nq, avg_ms, max_ms, qps,
                    sum_p / judged, sum_r / judged, sum_rr / judged, "-");
@@ -228,7 +247,6 @@ int main(int argc, char *argv[])
     printf("\nWrote bench_results.csv\n");
 
     free(docno);
-    free(scores);
     free(iscores);
     free(relevant);
     qrels_free(&qrels);

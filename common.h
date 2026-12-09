@@ -285,4 +285,13 @@ typedef struct {
 
 int run_query(const Index *idx, const char *raw, int fuzzy_on, int k, int *out, QueryPlan *plan);
 
+/* memstats.c: memory estimate for the hash index = sizeof(Document) x docs
+   + sizeof(Term) x unique terms + sizeof(Posting) x postings + the stored word text */
+typedef struct {
+    size_t documents, terms, postings, text, total;   /* bytes */
+} MemEstimate;
+
+void index_memory_estimate(const Index *idx, MemEstimate *m);
+void print_memory_estimate(FILE *dest, const Index *idx);
+
 #endif
