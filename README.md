@@ -59,7 +59,9 @@ find data/20news -type f | sort > files_20news.txt
 
 Results are ranked by TF-IDF: each query word adds `(1 + log(freq)) * log(num_docs / doc_count)` to
 every document that contains it, so rare words count for more than common ones, and a word repeated
-many times in one document doesn't drown out the other query words. Equal scores are listed in
+many times in one document doesn't drown out the other query words. Words found by fuzzy matching count
+less the further they are from what you typed: `1 / (1 + edit distance)`, so a word one edit away
+counts half. Exact words, phrase words and `prefix*` matches count fully. Equal scores are listed in
 document order. Each result shows a snippet around the first matching word, e.g.
 `...reduce dependence on fossil fuels. [Solar] power is widely used.`
 

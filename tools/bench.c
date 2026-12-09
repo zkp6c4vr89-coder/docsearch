@@ -23,6 +23,7 @@ static const char *mode_names[NUM_MODES] = {
 static Index idx;
 static QueryText *queries = NULL;   // from load_queries, numbered by position
 static char  terms[MAX_TERMS][MAX_WORD_LEN];
+static double weights[MAX_TERMS];   // exact 1, fuzzy 1/(1 + distance), prefix 1, as in the menu search
 
 // CPU time in milliseconds
 static double now_ms(void)
@@ -30,11 +31,15 @@ static double now_ms(void)
     return 1000.0 * (double)clock() / CLOCKS_PER_SEC;
 }
 
-// adds w to terms[] unless it's already there. Returns the new count.
-static int add_term(int n, const char *w)
+// adds w to terms[] with its weight unless it's already there (then the larger weight is kept).
+// Returns the new count.
+static int add_term(int n, const char *w, double weight)
 {
     for (int i = 0; i < n; i++) {
         if (strcmp(terms[i], w) == 0) {
+            if (weight > weights[i]) {
+                weights[i] = weight;
+            }
             return n;
         }
     }
@@ -42,6 +47,7 @@ static int add_term(int n, const char *w)
         return n;
     }
     strcpy(terms[n], w);
+    weights[n] = weight;
     return n + 1;
 }
 
@@ -57,11 +63,11 @@ static int expand_query(const char *query, int mode)
         int in_index = (index_lookup(&idx, w) != NULL);
 
         if (mode == MODE_EXACT || (mode == MODE_FUZZY_FALLBACK && in_index)) {
-            n = add_term(n, w);
+            n = add_term(n, w, 1.0);
         } else if (mode == MODE_FUZZY_FALLBACK || mode == MODE_FUZZY_ALL) {
             int k = fuzzy_terms(&idx, w, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
             for (int i = 0; i < k; i++) {
-                n = add_term(n, m[i].word);
+                n = add_term(n, m[i].word, 1.0 / (1.0 + m[i].dist));
             }
         } else if (mode == MODE_PREFIX) {
             if (strlen(w) > PREFIX_KEEP) {
@@ -70,10 +76,10 @@ static int expand_query(const char *query, int mode)
                 prefix[PREFIX_KEEP] = '\0';
                 int k = prefix_terms(&idx, prefix, m, MAX_FUZZY_MATCHES);
                 for (int i = 0; i < k; i++) {
-                    n = add_term(n, m[i].word);
+                    n = add_term(n, m[i].word, 1.0);
                 }
             } else {
-                n = add_term(n, w);
+                n = add_term(n, w, 1.0);
             }
         }
     }
@@ -185,7 +191,7 @@ int main(int argc, char *argv[])
                     }
                 } else {
                     nterms = expand_query(queries[q].text, mode);
-                    nres = search_terms(&idx, terms, nterms, K, results);
+                    nres = search_terms(&idx, terms, weights, nterms, K, results);
                 }
             }
             double ms = (now_ms() - start) / reps;

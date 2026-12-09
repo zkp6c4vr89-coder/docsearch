@@ -24,16 +24,27 @@ static void add_note(QueryPlan *plan, const char *msg)
     }
 }
 
-// adds word to plan->terms unless it is already there
-static void add_term(QueryPlan *plan, const char *word)
+// weight of a fuzzy match: 1 for the word itself, 1/2 one edit away, 1/3 two edits away
+static double fuzzy_weight(int dist)
+{
+    return 1.0 / (1.0 + dist);
+}
+
+// adds word to plan->terms with the given weight. If it is already there it keeps the larger
+// weight, so a word typed exactly is never weakened by also being someone else's fuzzy match.
+static void add_term(QueryPlan *plan, const char *word, double weight)
 {
     for (int i = 0; i < plan->n_terms; i++) {
         if (strcmp(plan->terms[i], word) == 0) {
+            if (weight > plan->weights[i]) {
+                plan->weights[i] = weight;
+            }
             return;
         }
     }
     if (plan->n_terms < MAX_QUERY_TERMS) {
         str_copy(plan->terms[plan->n_terms], MAX_WORD_LEN, word);
+        plan->weights[plan->n_terms] = weight;
         plan->n_terms++;
     }
 }
@@ -178,7 +189,7 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
             char words[MAX_PHRASE_WORDS][MAX_WORD_LEN];
             int nw = clean_words(part->text, words, MAX_PHRASE_WORDS);
             for (int j = 0; j < nw && j < MAX_PHRASE_WORDS; j++) {
-                add_term(plan, words[j]);   // phrase words are always matched exactly
+                add_term(plan, words[j], 1.0);   // phrase words are always matched exactly
             }
             if (plan->n_phrases == MAX_QUERY_PHRASES) {
                 snprintf(plan->error, sizeof plan->error,
@@ -200,7 +211,7 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
                 add_note(plan, msg);
             }
             for (int j = 0; j < k; j++) {
-                add_term(plan, m[j].word);
+                add_term(plan, m[j].word, 1.0);   // prefix matches count fully
             }
         } else if (fuzzy_all) {
             int k = fuzzy_terms(idx, part->text, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
@@ -209,16 +220,16 @@ static int expand_parts(const Index *idx, const QueryPart *parts, int n, int fuz
                 add_note(plan, msg);
             }
             for (int j = 0; j < k; j++) {
-                add_term(plan, m[j].word);
+                add_term(plan, m[j].word, fuzzy_weight(m[j].dist));
             }
         } else if (index_lookup(idx, part->text) != NULL) {
-            add_term(plan, part->text);
+            add_term(plan, part->text, 1.0);
         } else {
             int k = fuzzy_terms(idx, part->text, MAX_FUZZY_DIST, m, MAX_FUZZY_MATCHES);
             if (k > 0) {
                 snprintf(msg, sizeof msg, "No exact match for \"%s\", using \"%s\"",
                          part->text, m[0].word);
-                add_term(plan, m[0].word);
+                add_term(plan, m[0].word, fuzzy_weight(m[0].dist));
             } else {
                 snprintf(msg, sizeof msg, "No match for \"%s\"", part->text);
             }
@@ -236,7 +247,7 @@ static int rank_plan(const Index *idx, QueryPlan *plan, int k, int *out)
     }
     double *scores = xmalloc((size_t)idx->num_docs * sizeof(double));
     unsigned char *matched = xmalloc((size_t)idx->num_docs);
-    score_terms(idx, plan->terms, plan->n_terms, scores, matched);
+    score_terms(idx, plan->terms, plan->weights, plan->n_terms, scores, matched);
 
     if (plan->n_phrases > 0) {
         int *counts = xmalloc((size_t)idx->num_docs * sizeof(int));

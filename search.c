@@ -8,9 +8,11 @@
 // so rare words count for much more than words like "the" that are in almost every document.
 // The log on freq (sublinear TF) stops one word repeated many times from outweighing the other words:
 // a word used 6 times scores 2.8x a single use, not 6x.
+// weights[i] multiplies word i's score (how it was matched: exact 1, fuzzy 1/(1 + distance), prefix 1);
+// weights == NULL means every word counts 1.
 // scores[d] is set for every document; matched[d] = 1 if document d has at least one of the words.
 // This is the one ranking formula used by the menu search, the evaluation and the benchmark.
-void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
+void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights, int n,
                  double *scores, unsigned char *matched)
 {
     for (int d = 0; d < idx->num_docs; d++) {
@@ -23,10 +25,11 @@ void score_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n,
             continue;
         }
         double idf = log((double)idx->num_docs / t->doc_count);
+        double w = (weights != NULL) ? weights[i] : 1.0;
         for (Posting *p = t->first; p != NULL; p = p->next) {
             if (p->doc_id >= 0 && p->doc_id < idx->num_docs) {
                 double tf = (p->freq > 0) ? 1.0 + log((double)p->freq) : 0.0;
-                scores[p->doc_id] += tf * idf;
+                scores[p->doc_id] += w * tf * idf;
                 matched[p->doc_id] = 1;
             }
         }
@@ -77,15 +80,16 @@ int rank_top_k(const Index *idx, const double *scores, const unsigned char *matc
     return limit;
 }
 
-// scores the index words in terms[] and returns the k best documents in out[]
-int search_terms(const Index *idx, char terms[][MAX_WORD_LEN], int n, int k, int *out)
+// scores the index words in terms[] (weights as in score_terms) and returns the k best documents in out[]
+int search_terms(const Index *idx, char terms[][MAX_WORD_LEN], const double *weights, int n,
+                 int k, int *out)
 {
     if (idx == NULL || idx->num_docs == 0 || n <= 0 || k <= 0) {
         return 0;
     }
     double *scores = xmalloc((size_t)idx->num_docs * sizeof(double));
     unsigned char *matched = xmalloc((size_t)idx->num_docs);
-    score_terms(idx, terms, n, scores, matched);
+    score_terms(idx, terms, weights, n, scores, matched);
     int found = rank_top_k(idx, scores, matched, k, out);
     free(scores);
     free(matched);
@@ -120,5 +124,5 @@ int placeholder_search(const Index *idx, const char *query, int k, int *out_doc_
     }
 
     // no real words (for example "!!!") means no results
-    return search_terms(idx, words, num_words, k, out_doc_ids);
+    return search_terms(idx, words, NULL, num_words, k, out_doc_ids);
 }
