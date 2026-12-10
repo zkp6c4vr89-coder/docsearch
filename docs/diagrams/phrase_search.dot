@@ -1,0 +1,83 @@
+// Phrase search flowchart (phrase.c: phrase_words, phrase_search, phrase_count_in_file).
+// Fixed layout (positions in points), so loops are drawn as straight right-angled lines.
+// Render: neato -n2 -Tpng -Gdpi=192 phrase_search.dot -o phrase_search.png   (2x of 96 dpi)
+// Numbers from the Cranfield tests: "boundary layer" -> 360 of 1,400 files read, 354 documents match.
+digraph phrase_search {
+    graph [splines=false, bgcolor="white", pad=0.15, outputorder=nodesfirst];
+    node  [fontname="Helvetica", fontsize=12, shape=box, style="filled", fillcolor="white", margin="0.10,0.05"];
+    edge  [arrowsize=0.7];
+
+    // the two stages, drawn as dashed boxes behind the steps
+    stage1 [pos="215,665", shape=box, style=dashed, fixedsize=true, width=5.15, height=4.45, label=""];
+    stage2 [pos="215,329", shape=box, style=dashed, fixedsize=true, width=5.15, height=4.15, label=""];
+    s1lab  [pos="215,516", shape=plaintext, style="", fontsize=12, label=<<b>Stage 1: index only (fast, no files read)</b>>];
+    s2lab  [pos="215,192", shape=plaintext, style="", fontsize=12, label=<<b>Stage 2: candidate files only (read from disk)</b>>];
+
+    start  [pos="220,1010", style="rounded,filled", fillcolor="#e6e6e6", label="Input: quoted phrase \"boundary layer\""];
+    split  [pos="220,945",  label="phrase_words: split with next_token\n(order and repeats kept) -> n words"];
+    nwords [pos="220,870",  shape=diamond, margin="0.02,0.02", label="2 <= n <= 8\n(MAX_PHRASE_WORDS)?"];
+    notp   [pos="510,870",  style="rounded,filled", fillcolor="#e6e6e6", label="Return -1\n(not a phrase)"];
+
+    alloc  [pos="220,770",  label="hits = calloc(num_docs), distinct = 0"];
+    nextw  [pos="220,700",  shape=diamond, margin="0.02,0.02", label="Next DISTINCT\nword w?"];
+    lookup [pos="220,620",  shape=diamond, margin="0.02,0.02", label="index_lookup(w)\nfound?"];
+    zero   [pos="510,620",  style="rounded,filled", fillcolor="#e6e6e6", label="Return 0 results\n(free hits, stop)"];
+    walk   [pos="220,550",  label="distinct++; walk w's posting list:\nhits[doc_id] += 1"];
+
+    nextd  [pos="220,430",  shape=diamond, margin="0.02,0.02", label="Next\ndocument d?"];
+    cand   [pos="220,345",  shape=diamond, margin="0.02,0.02", label="hits[d] ==\ndistinct?"];
+    read   [pos="220,252",  label="checked++\nscores[d] = phrase_count_in_file(d):\nread file, ring buffer of last n words\n(slot k % n), compare with phrase\nif scores[d] > 0: matched++"];
+
+    out    [pos="220,115",  style="rounded,filled", fillcolor="#e6e6e6", label="Output: documents with scores[d] > 0,\nmatched, and files read (checked)"];
+
+    note [pos="575,115", shape=note, fontsize=11, label="Cranfield test, \"boundary layer\":\nStage 1 leaves 360 of 1,400 docs;\nStage 2 reads 360 files -> 354 match"];
+
+    ring [pos="580,330", shape=plain, style="", fontsize=11, label=<
+      <table border="1" cellborder="1" cellspacing="0" cellpadding="3">
+        <tr><td colspan="4" bgcolor="#e6e6e6"><b>Ring buffer in phrase_count_in_file, n = 2</b></td></tr>
+        <tr><td><b>k</b></td><td><b>word</b></td><td><b>slot</b></td><td><b>window (oldest first)</b></td></tr>
+        <tr><td>0</td><td>the</td><td>0</td><td>only 1 word yet</td></tr>
+        <tr><td>1</td><td>boundary</td><td>1</td><td>the boundary: no</td></tr>
+        <tr><td>2</td><td>layer</td><td>0</td><td>boundary layer: match</td></tr>
+        <tr><td colspan="4" align="left">"layer" overwrites "the" in slot 0;<br align="left"/>nothing is shifted.<br align="left"/></td></tr>
+      </table>>];
+
+    // corner points for the right-angled lines
+    node [shape=point, width=0.01, height=0.01, label="", style=""];
+    a1 [pos="45,550"];  a2 [pos="45,700"];                       // loop: next word
+    b1 [pos="640,700"]; b2 [pos="640,490"]; b3 [pos="220,490"];  // all words done -> stage 2
+    l1 [pos="45,252"];  l2 [pos="45,345"];  l3 [pos="45,430"];   // loop: next document
+    e1 [pos="440,430"]; e2 [pos="440,115"];                      // all documents done -> output
+
+    // edge labels
+    node [shape=plaintext, fontname="Helvetica", fontsize=11, width=0, height=0, margin=0];
+    t1 [pos="372,882", label="no"];
+    t2 [pos="236,806", label="yes"];
+    t3 [pos="236,662", label="yes"];
+    t4 [pos="372,632", label="no"];
+    t5 [pos="236,586", label="yes"];
+    t6 [pos="84,625",  label="next\nword"];
+    t7 [pos="470,712", label="no (all words done)"];
+    t8 [pos="236,390", label="yes"];
+    t9 [pos="270,300", label="yes: candidate"];
+    t10 [pos="98,362", label="no: skip,\nnot read"];
+    t11 [pos="88,400", label="next\ndocument"];
+    t12 [pos="478,200", label="no (all\ndocs done)"];
+
+    start -> split -> nwords;
+    nwords -> notp;
+    nwords -> alloc;
+    alloc -> nextw;
+    nextw -> lookup;
+    lookup -> zero;
+    lookup -> walk;
+
+    walk -> a1 [arrowhead=none]; a1 -> a2 [arrowhead=none]; a2 -> nextw;
+    nextw -> b1 [arrowhead=none]; b1 -> b2 [arrowhead=none]; b2 -> b3 [arrowhead=none]; b3 -> nextd;
+
+    nextd -> cand;
+    cand -> read;
+    read -> l1 [arrowhead=none]; cand -> l2 [arrowhead=none];
+    l1 -> l2 [arrowhead=none]; l2 -> l3 [arrowhead=none]; l3 -> nextd;
+    nextd -> e1 [arrowhead=none]; e1 -> e2 [arrowhead=none]; e2 -> out;
+}
