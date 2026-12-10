@@ -1,0 +1,114 @@
+// Inverted index data structure (common.h, index.c), with real values from the Cranfield index.
+// Render: dot -Tpng -Gdpi=192 hash_index.dot -o hash_index.png   (2x of 96 dpi)
+// Values from build_index on files_cran.txt: "boundary" hashes to bucket 3225, where it is chained
+// behind "shortcomings" (new terms are inserted at the head of the chain); bucket 2 holds only "mechanics".
+digraph hash_index {
+    graph [rankdir=LR, nodesep=0.25, ranksep=0.45, fontname="Helvetica", bgcolor="white", pad=0.2];
+    node  [shape=plain, fontname="Helvetica", fontsize=11];
+    edge  [arrowsize=0.7, color="black", fontname="Helvetica"];
+
+    index [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Index</b></td></tr>
+        <tr><td port="buckets" align="left">Term *buckets[NUM_BUCKETS]</td></tr>
+        <tr><td align="left">int unique_terms = 7,472</td></tr>
+        <tr><td align="left">int posting_count = 122,934</td></tr>
+        <tr><td port="docs" align="left">Document *docs</td></tr>
+        <tr><td align="left">int num_docs = 1,400</td></tr>
+      </table>>];
+
+    docs [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Document[1400]</b></td></tr>
+        <tr><td align="left">[0] 0001.txt</td></tr>
+        <tr><td align="left">[1] 0002.txt</td></tr>
+        <tr><td align="left">...</td></tr>
+      </table>>];
+
+    buckets [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>buckets</b> (10,007)</td></tr>
+        <tr><td>...</td></tr>
+        <tr><td port="b2">[2]</td></tr>
+        <tr><td port="b3">[3]  NULL</td></tr>
+        <tr><td>...</td></tr>
+        <tr><td port="b3225">[3225]</td></tr>
+        <tr><td>...</td></tr>
+        <tr><td>[10006]</td></tr>
+      </table>>];
+
+    hash [shape=box, style="rounded", fontsize=10, label="hash(\"boundary\")\n= (h * 31 + c) over its letters\n% 10007  ->  3225"];
+
+    mechanics [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Term</b></td></tr>
+        <tr><td align="left">text = "mechanics"</td></tr>
+        <tr><td align="left">doc_count = 9</td></tr>
+        <tr><td align="left">first</td></tr>
+        <tr><td align="left">last</td></tr>
+        <tr><td align="left">next = NULL</td></tr>
+      </table>>];
+
+    shortcomings [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Term</b></td></tr>
+        <tr><td align="left">text = "shortcomings"</td></tr>
+        <tr><td align="left">doc_count = 3</td></tr>
+        <tr><td align="left">first</td></tr>
+        <tr><td align="left">last</td></tr>
+        <tr><td port="next" align="left">next</td></tr>
+      </table>>];
+
+    boundary [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Term</b></td></tr>
+        <tr><td align="left">text = "boundary"</td></tr>
+        <tr><td align="left">doc_count = 460</td></tr>
+        <tr><td port="first" align="left">first</td></tr>
+        <tr><td port="last" align="left">last</td></tr>
+        <tr><td align="left">next = NULL</td></tr>
+      </table>>];
+
+    p1 [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Posting</b></td></tr>
+        <tr><td align="left">doc_id = 0</td></tr>
+        <tr><td align="left">freq = 1</td></tr>
+        <tr><td port="next" align="left">next</td></tr>
+      </table>>];
+    p2 [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Posting</b></td></tr>
+        <tr><td align="left">doc_id = 1</td></tr>
+        <tr><td align="left">freq = 5</td></tr>
+        <tr><td port="next" align="left">next</td></tr>
+      </table>>];
+    gap [shape=plaintext, fontsize=10, label="... 457 more\npostings ..."];
+    p3 [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+        <tr><td bgcolor="#e6e6e6"><b>Posting</b></td></tr>
+        <tr><td align="left">doc_id = 1394</td></tr>
+        <tr><td align="left">freq = 1</td></tr>
+        <tr><td align="left">next = NULL</td></tr>
+      </table>>];
+
+    index:buckets -> buckets;
+    index:docs -> docs;
+    hash -> buckets:b3225 [style=dashed, arrowhead=open];
+
+    buckets:b2 -> mechanics;
+    buckets:b3225 -> shortcomings [label=" collision", fontsize=9];
+    shortcomings:next -> boundary;
+
+    boundary:first -> p1;
+    p1:next:s -> p2:n;
+    p2:next:s -> gap:n [style=dotted, arrowhead=none];
+    gap:s -> p3:n [style=dotted];
+    boundary:last -> p3:w [constraint=false];
+
+    {rank=same; index; hash}
+    {rank=same; buckets; docs}
+    {rank=same; shortcomings; mechanics}
+    {rank=same; p1; p2; gap; p3}
+    {edge [style=invis]; mechanics -> shortcomings; buckets -> docs; index -> hash; p1 -> p2 -> gap -> p3}
+}
